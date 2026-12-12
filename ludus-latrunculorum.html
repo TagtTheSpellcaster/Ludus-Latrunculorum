@@ -1,0 +1,2059 @@
+<!DOCTYPE html>
+<!--
+  Ludus Latrunculorum v1.0
+  Copyright (C) 2026 Alessandro Valli
+  SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Ludus Latrunculorum, il gioco dei soldati romani, nel browser: tre varianti ricostruite (Seneca, Pisone, Dux), computer a tre livelli, storia con colonna sonora romana ipotetica, regole illustrate e partita guidata. Italiano e inglese.">
+<title>Ludus Latrunculorum</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500;600&family=Cinzel:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* Tablut: ardesia e pergamena, legno di ciliegio, rosso ruggine degli attaccanti. Layout come Ur, Senet e Wari. */
+:root{
+  --bg:#e8e1d0; --surface:#f2ecdd; --fg:#1f2a33; --muted:#566370; --line:#c8bfa9;
+  --p0:#a8412b; --p0-hi:#d9795a; --p1:#cdbf94; --p1-hi:#efe3bb; --cap:#b3321a;
+  --font-display:'Uncial Antiqua',Georgia,serif;
+  --font-body:'Alegreya Sans',system-ui,sans-serif;
+  --font-mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#10161c; --surface:#19222a; --fg:#e8e2d2; --muted:#9aa7b2; --line:#2f3b45; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#10161c; --surface:#19222a; --fg:#e8e2d2; --muted:#9aa7b2; --line:#2f3b45; color-scheme:dark}
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:400 17px/1.45 var(--font-body);
+  padding-block:20px 56px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1160px;margin-inline:auto;display:grid;gap:22px}
+h1,h2{font-family:var(--font-display);font-weight:400;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,5.4vw,48px);line-height:1.05;letter-spacing:.02em}
+h2{font-size:21px;letter-spacing:.03em}
+.top{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 22px}
+.sub{margin:0;color:var(--muted);font-size:16px;min-width:0}
+.eyebrow{font:500 12px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+
+#board{display:block;width:100%;height:auto;max-width:100%;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.num{fill:#5d5142;stroke:#efe7d3;stroke-width:70;paint-order:stroke;font:500 240px var(--font-mono)}
+.hide-nums .num{display:none}
+.lbl{fill:var(--muted);font:500 220px var(--font-mono);letter-spacing:.1em;text-transform:uppercase}
+.ros-a{fill:#2f55a8;stroke:#1b2f66;stroke-width:36;stroke-linejoin:round}
+.ros-b{fill:#b04a3c;stroke:#6a2a21;stroke-width:36;stroke-linejoin:round}
+
+.piece{transition:transform .5s cubic-bezier(.3,.7,.2,1)}
+.piece .shadow{fill:#000;opacity:.32}
+.piece .disc{stroke:var(--shell);stroke-width:60}
+.piece.p0 .disc{fill:url(#gp0)}
+.piece.p1 .disc{fill:url(#gp1)}
+.piece .pips circle{fill:var(--shell)}
+.piece .halo{fill:none;stroke:var(--halo);stroke-width:80;opacity:0;pointer-events:none}
+.piece.onb .halo{stroke:var(--halo-board)}
+.piece.movable{cursor:pointer}
+.piece.movable .halo{opacity:.6;animation:pulse 1.5s ease-in-out infinite}
+.piece.selected .halo{opacity:1;animation:none;stroke-width:130}
+.piece:focus{outline:none}
+.piece:focus-visible .halo{opacity:1;stroke-dasharray:240 140}
+@keyframes pulse{50%{opacity:.15}}
+.ghost{cursor:pointer;stroke:var(--halo-board);stroke-width:80;stroke-dasharray:200 130;fill:none;opacity:.55}
+.ghost.off{stroke:var(--halo)}
+.ghost.p0{fill:color-mix(in srgb,var(--p0) 32%,transparent)}
+.ghost.p1{fill:color-mix(in srgb,var(--p1) 32%,transparent)}
+.ghost.sel{opacity:1;stroke-width:110}
+.ghost.cap{stroke:var(--cap)}
+
+.deck{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;align-items:start}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px;min-width:0}
+.play{display:grid;gap:14px}
+.dice-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px}
+#diceCanvas{display:block;width:min(100%,400px);aspect-ratio:400/130;height:auto;flex:0 1 400px;min-width:0}
+.dice{display:flex;gap:8px}
+.die{width:52px;height:48px;overflow:visible}
+.die polygon{fill:#3f62b8;stroke:#1c2a55;stroke-width:1.6;stroke-linejoin:round}
+.die .facet{fill:none;stroke:#1c2a55;stroke-width:1;opacity:.5}
+.die .tw{fill:#fffdf4;stroke:#1c2a55;stroke-width:1.2}
+.die .tb{fill:#111114}
+.dice.idle .die{opacity:.5}
+.dice.rolling .die{animation:wob .22s linear infinite}
+@keyframes wob{25%{transform:rotate(-9deg)}75%{transform:rotate(9deg)}}
+.result{display:flex;align-items:baseline;gap:10px}
+.result .big{font:500 44px/1 var(--font-mono);font-variant-numeric:tabular-nums;min-width:1ch}
+.result .cap{color:var(--muted);font-size:16px}
+.status{margin:0;min-height:3.9em;font-size:18px;text-wrap:pretty}
+.status b{font-weight:700}
+.actions{display:flex;flex-wrap:wrap;gap:10px}
+.btn{font:700 17px var(--font-body);letter-spacing:.02em;border-radius:8px;border:1.5px solid var(--fg);
+  background:var(--fg);color:var(--bg);padding:12px 24px;cursor:pointer;min-height:46px}
+.btn.alt{background:transparent;color:var(--fg)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
+
+.score{display:grid;gap:12px}
+.pcard{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:center;padding:12px 14px;border:1.5px solid var(--line);border-radius:8px}
+.pcard.active{border-color:var(--fg)}
+.sw{width:26px;height:26px;border-radius:50%;border:3px solid;grid-row:span 2}
+.sw.p0{background:var(--p0)} .sw.p1{background:var(--p1)} .sw{border-color:color-mix(in srgb,var(--fg) 30%,transparent)}
+.pname{font:400 20px var(--font-display);letter-spacing:.03em;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.tag{font:500 11px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.meter{display:flex;gap:5px;flex-wrap:wrap}
+.meter i{width:12px;height:12px;border-radius:50%;border:1.5px solid var(--muted);display:block}
+.meter i.on{background:var(--fg);border-color:var(--fg)}
+.meta{grid-column:2;color:var(--muted);font-size:15px;font-variant-numeric:tabular-nums}
+.pot{display:flex;justify-content:space-between;gap:10px;font:500 14px var(--font-mono);color:var(--muted);padding-inline:2px}
+
+.lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:28px;align-items:start}
+form{display:grid;gap:16px;margin-top:12px}
+fieldset{border:0;padding:0;margin:0;display:grid;gap:7px;min-width:0}
+legend{padding:0;margin-bottom:7px;font:500 12px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+.seg label{position:relative;display:block}
+.seg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.seg span{display:block;padding:9px 14px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface)}
+.seg input:checked + span{border-color:var(--fg);background:var(--fg);color:var(--bg)}
+.seg input:focus-visible + span{outline:3px solid var(--fg);outline-offset:2px}
+.chk{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.chk input{margin-top:.28em;width:18px;height:18px;accent-color:var(--fg)}
+.chk small{display:block;color:var(--muted);font-size:14.5px;line-height:1.35}
+.chk.off{opacity:.45}
+.log{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:0;max-height:330px;overflow-y:auto;border-top:1px solid var(--line)}
+.log li{display:flex;gap:10px;align-items:baseline;padding:7px 2px;border-bottom:1px solid var(--line);font-size:16px}
+.log .dot{flex:none;width:10px;height:10px;border-radius:50%;transform:translateY(1px)}
+.log .dot.p0{background:var(--p0)} .log .dot.p1{background:var(--p1)} .log .dot.n{background:var(--muted)}
+.log li.sys{color:var(--muted)}
+
+details.rules{border-top:1px solid var(--line);padding-top:16px}
+details.rules summary{cursor:pointer;font:400 21px var(--font-display);letter-spacing:.03em}
+.rcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px 32px;margin-top:14px}
+.rcols h3{font:500 12px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:10px 0 6px}
+.rcols ul{margin:0;padding-left:1.1em;display:grid;gap:5px}
+.rcols li{max-width:62ch;text-wrap:pretty}
+.rcols p{margin:0;max-width:62ch}
+
+@media (max-width:820px){.deck,.lower{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.lbl,.num{display:none}.status{font-size:17px}.die{width:44px;height:40px}.panel{padding:14px}}
+@media (prefers-reduced-motion:reduce){.piece{transition:none}.piece.movable .halo,.dice.rolling .die{animation:none}}
+
+.hbtns{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px}
+.tut{position:fixed;inset:0;z-index:50;background:rgba(8,11,15,.76);display:grid;place-items:center;
+  padding:max(12px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
+.tut-box{width:min(1080px,100%);max-height:100%;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:12px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+.tut-box:focus{outline:none}
+.tut-head{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--line)}
+.tut-head h2{font-size:23px}
+.tut-head .seg span{padding:7px 12px}
+.tut-body{overflow-y:auto;padding:16px 18px 20px;display:flex;flex-direction:column;gap:16px}
+.tut-body>*{flex:none}
+.sd{display:inline-block;width:13px;height:13px;border-radius:50%}.sd.p0{background:var(--p0)}.sd.p1{background:var(--p1)}
+.tut-fig{min-width:0;overflow-x:auto}
+.tsvg{display:block;width:100%;min-width:640px;height:auto}
+.tsvg .num{display:block;font-size:330px}
+.tsvg .lbl{display:block}
+.tsvg.noanim .piece{transition:none}
+.mk{stroke-width:100}
+.mk-ok{fill:rgba(46,125,79,.22);stroke:#2e7d4f}
+.mk-no{fill:rgba(179,50,26,.18);stroke:#b3321a}
+.mk-cap{fill:rgba(179,50,26,.12);stroke:#b3321a;stroke-dasharray:220 140}
+.mk-g{fill:none;stroke-width:140;stroke-linecap:round;stroke-linejoin:round}
+.mk-g.ok{stroke:#2e7d4f}.mk-g.no{stroke:#b3321a}
+.tut-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border:1.5px solid var(--line);border-radius:999px;background:var(--surface);font-size:16px}
+.chip.ok{border-color:#2e7d4f}.chip.no{border-color:#b3321a}
+.chip .g{font-weight:700}.chip.ok .g{color:#2e7d4f}.chip.no .g{color:#b3321a}
+.chip.res{opacity:.3;transition:opacity .4s}
+.tut-fig.played .chip.res,.tut-fig.still .chip.res{opacity:1}
+.chip.win{border-color:var(--fg);font-weight:700}
+.dd{width:17px;height:17px}
+.tut-text h3{font:400 25px var(--font-display);letter-spacing:.02em;margin:0 0 8px}
+.tut-text p{margin:0 0 9px;max-width:72ch;text-wrap:pretty}
+.tut-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px 18px;border-top:1px solid var(--line)}
+.tut-foot .btn{padding:10px 18px;min-height:42px}
+.tut-dots{display:flex;gap:7px;flex-wrap:wrap;justify-content:center;flex:1 1 220px}
+.tut-dots button{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--muted);background:transparent;padding:0;cursor:pointer}
+.tut-dots button[aria-current="true"]{background:var(--fg);border-color:var(--fg)}
+.dt{display:grid;gap:8px}
+.dtr{display:grid;grid-template-columns:minmax(160px,auto) 52px minmax(0,1fr) minmax(120px,170px);gap:10px 16px;align-items:center;padding:9px 14px;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+.dtd{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dtd .die{width:36px;height:33px}
+.who{font:400 17px var(--font-display);min-width:3.6em}
+.who.p0{color:var(--p0)}.who.p1{color:var(--p1)}
+.dtv{font:500 34px/1 var(--font-mono);text-align:center}
+.dtt{display:grid;gap:1px;min-width:0}.dtt span{color:var(--muted);font-size:15.5px}
+.dtp{display:grid;gap:3px;font:500 13px var(--font-mono);color:var(--muted)}
+.bar{display:block;height:9px;border-radius:5px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--fg)}
+.flow{list-style:none;counter-reset:s;margin:0;padding:0;display:grid;gap:8px}
+.flow li{counter-increment:s;display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;align-items:start;padding:10px 14px;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+.flow li::before{content:counter(s);font:500 15px var(--font-mono);width:28px;height:28px;border-radius:50%;border:1.5px solid var(--fg);display:grid;place-items:center}
+@media (max-width:720px){.dtr{grid-template-columns:minmax(0,1fr) 44px}.dtt,.dtp{grid-column:1/-1}.tut-head h2{font-size:20px}}
+
+.dice.p1 .die polygon{fill:#b8503f;stroke:#4d1a14}
+.dice.p1 .die .facet{stroke:#4d1a14}
+.story{position:fixed;inset:0;z-index:60;background:radial-gradient(ellipse at 50% 45%,#2b2014 0%,#0f0b08 58%,#050403 100%);color:#eadfc6;overflow:hidden;display:grid;place-items:center}
+.story canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.st-bar{position:absolute;left:0;right:0;height:10vh;min-height:48px;background:#000;z-index:2}
+.st-bar.t{top:0}.st-bar.b{bottom:0}
+.st-card{position:relative;z-index:1;text-align:center;width:min(780px,88vw);opacity:0;will-change:opacity,transform}
+.st-art{height:clamp(80px,19vh,180px);margin-bottom:clamp(14px,3vh,28px);display:flex;justify-content:center}
+.st-art:empty{display:none}
+.st-art svg{height:100%;width:auto;max-width:100%;overflow:visible}
+.st-kick{font:500 13px var(--font-mono);letter-spacing:.3em;text-transform:uppercase;color:#bda468;margin:0 0 16px}
+.st-kick:empty{display:none}
+.st-title{font:400 clamp(34px,8vw,84px)/1.05 var(--font-display);text-transform:uppercase;margin:0 0 18px;color:#f3e8ca;text-shadow:0 0 34px rgba(214,170,90,.35)}
+.st-title:empty{display:none}
+.st-body{font:400 clamp(19px,2.7vw,30px)/1.55 var(--font-display);margin:0;color:#e6dbbf;text-wrap:balance}
+.st-card.small .st-body{font-size:clamp(16px,2vw,20px);color:#b9ad92}
+.st-ui{position:absolute;z-index:4;left:0;right:0;bottom:0;min-height:48px;height:10vh;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;
+  padding:0 max(12px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(12px,env(safe-area-inset-left,0px))}
+.st-ui button{font:500 15px var(--font-body);color:#eadfc6;background:transparent;border:1px solid #6b5b3a;border-radius:6px;padding:7px 14px;cursor:pointer;min-height:38px}
+.st-ui button:hover{border-color:#bda468}
+.st-ui button:focus-visible{outline:2px solid #eadfc6;outline-offset:2px}
+.st-prog{position:absolute;z-index:5;left:0;bottom:0;height:3px;width:0;background:#bda468}
+.st-end{position:absolute;z-index:3;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
+.st-end.on{display:flex}
+.st-end button{font:500 17px var(--font-body);color:#eadfc6;background:transparent;border:1px solid #bda468;border-radius:6px;padding:10px 20px;cursor:pointer;min-width:200px}
+@media (min-width:1000px){
+  body{padding-block:12px 40px}
+  .wrap{max-width:1560px;gap:12px}
+  .stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,24vw);gap:18px;align-items:start}
+  .stage .deck{grid-template-columns:minmax(0,1fr);gap:12px}
+  .stage .panel{padding:14px}
+  .stage #diceCanvas{width:100%;flex:1 1 100%}
+  .stage .pcard{padding:10px 14px}
+}
+.ver{font:500 13px var(--font-mono);letter-spacing:.06em;padding:2px 7px;border:1px solid var(--line);border-radius:5px;margin-right:2px}
+.sw.p0{background:var(--p0)} .sw.p1{background:var(--p1)}
+.log .dot.p0{background:var(--p0)} .log .dot.p1{background:var(--p1)}
+.stage{display:grid;gap:14px}
+#board{max-height:none;width:100%;height:auto;touch-action:manipulation}
+.cl{fill:none;stroke:#3a2412;stroke-opacity:.62;stroke-width:3}
+.cn{fill:#5a3a1c;font:600 26px var(--font-mono);text-anchor:middle;pointer-events:none;opacity:.85}
+.ov{fill:transparent;cursor:default;outline:none}
+.ov.pcm,.ov.dst{cursor:pointer}
+.ov.pcm:hover,.ov.dst:hover{fill:rgba(255,236,150,.16)}
+.hl{fill:transparent;pointer-events:none}
+.hl.sel{fill:rgba(255,236,150,.5);stroke:#fff4c8;stroke-width:5}
+.hl.dst{fill:rgba(255,236,150,.13)}
+.hl.last{fill:rgba(255,214,110,.28)}
+.hl.lane{fill:rgba(90,190,255,.2)}
+.hl.hint{fill:rgba(120,230,140,.38);stroke:#8fe39c;stroke-width:5}
+.hl.win{fill:rgba(255,230,120,.55)}
+.ov:focus-visible{stroke:#fff;stroke-width:6;fill:rgba(255,255,255,.2)}
+.dt{fill:#2b1a0b;opacity:.72;pointer-events:none}
+.dt.cp{fill:#b3321a;opacity:.85}
+.pc{transition:transform .26s cubic-bezier(.3,.1,.3,1);pointer-events:none}
+.pc.nt{transition:none}
+.pc .pi{transform-box:fill-box;transform-origin:center}
+.pc.cap .pi{animation:capx .42s ease-in forwards}
+@keyframes capx{0%{transform:scale(1);opacity:1;filter:none}35%{transform:scale(1.18);opacity:1}100%{transform:scale(.2);opacity:0}}
+.pc.lift .pi{transform:scale(1.1)}
+.pc.sel .pi{filter:drop-shadow(0 0 7px #ffe9a0)}
+.pc.win .pi{filter:drop-shadow(0 0 12px #ffd24a)}
+.pc.pop .pi{animation:pop .3s ease-out}
+@keyframes pop{from{transform:scale(1.25)}to{transform:scale(1)}}
+.score .pcard .pbar{grid-column:2;height:10px;border-radius:5px;background:var(--line);position:relative;overflow:hidden}
+.pbar i{position:absolute;left:0;top:0;bottom:0;background:var(--fg);transition:width .4s}
+.pcard.win{border-color:var(--fg);box-shadow:inset 0 0 0 1.5px var(--fg)}
+.sw{border-color:color-mix(in srgb,var(--fg) 30%,transparent)}
+.seg.wide span{padding:9px 12px}
+fieldset.off{opacity:.45}
+.tsvg{width:100%;max-width:520px;margin-inline:auto;display:block}
+.tut-fig{display:flex;flex-direction:column;align-items:center}
+h1{font-family:var(--font-display);letter-spacing:.02em}
+@media (min-width:1000px){
+  body{padding-block:12px 40px}
+  .wrap{max-width:1560px;gap:12px}
+  .stage{display:grid;grid-template-columns:minmax(0,auto) minmax(300px,1fr);gap:18px;align-items:start}
+  .stage .deck{grid-template-columns:minmax(0,1fr);gap:12px}
+  .stage .panel{padding:14px}
+  .stage .pcard{padding:10px 14px}
+  #board{height:calc(100vh - 158px);width:auto;max-width:100%;aspect-ratio:1/1}
+}
+.rcols ol{margin:0;padding-left:1.4em;display:grid;gap:5px}
+/* ---- tutorial guidato ---- */
+.cvc{position:fixed;inset:0;z-index:50;background:rgba(8,11,15,.76);display:grid;place-items:center;padding:max(10px,env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) max(10px,env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px))}
+.cvc-box{width:min(1180px,100%);max-height:100%;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:12px;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;overflow:hidden}
+.cvc-box:focus{outline:none}
+.cvc-head{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid var(--line)}
+.cvc-head h2{font-size:22px}
+.cvc-tabs{display:flex;gap:8px;padding:8px 18px 0;border-bottom:1px solid var(--line)}
+.cvc-tabs button{font:700 16px var(--font-body);padding:8px 14px;border:1.5px solid var(--line);border-bottom:none;border-radius:8px 8px 0 0;background:var(--surface);color:var(--fg);cursor:pointer}
+.cvc-tabs button[aria-selected="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.cvc-main{overflow-y:auto;padding:14px 18px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-content:start}
+.cvc-bw{display:flex;flex-direction:column;gap:10px;min-width:0}
+#cvcBoard{width:100%;height:auto;max-height:62vh;aspect-ratio:1/1;display:block;margin:0 auto}
+.cvc-bubble{position:relative;background:var(--surface);border:2px solid var(--fg);border-radius:12px;padding:10px 14px;font-size:17px;line-height:1.35;max-width:100%}
+.cvc-bubble::before{content:"";position:absolute;top:-9px;left:28px;width:14px;height:14px;background:var(--surface);border-left:2px solid var(--fg);border-top:2px solid var(--fg);transform:rotate(45deg)}
+.cvc-bubble.pop{animation:cvcpop .32s ease-out}
+@keyframes cvcpop{0%{transform:translateY(8px) scale(.97);opacity:.2}100%{transform:none;opacity:1}}
+.cvc-bubble p{margin:0 0 6px}.cvc-bubble ul{margin:0 0 4px;padding-left:20px}.cvc-bubble li{margin:2px 0}
+.cvc-bubble h3{font:400 21px var(--font-display);margin:0 0 4px}
+.cvc-bh{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
+.cvc-bp{display:inline-block;padding:1px 9px;border-radius:999px;font-weight:700;font-size:15px;border:1.5px solid var(--line)}
+.cvc-bp.p0{background:var(--p0);color:#fff;border-color:var(--p0)}.cvc-bp.p1{background:var(--p1);color:#2a2210;border-color:var(--p1)}
+.cvc-alt{color:var(--muted);font-size:16px}
+.cvc-rs{font:600 14px var(--font-mono);color:var(--muted);margin:0 0 6px}
+.cvc-side{display:grid;gap:12px;align-content:start;min-width:0}
+.cvc-sel{display:grid;gap:4px}.cvc-sel span{font-weight:700}
+.cvc-sel select{font:500 17px var(--font-body);padding:8px;border:1.5px solid var(--fg);border-radius:8px;background:var(--surface);color:var(--fg)}
+.cvc-les h4{margin:8px 0 4px;font:700 15px var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.cvc-les ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.cvc-les button{width:100%;text-align:left;font:500 16px var(--font-body);padding:7px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface);color:var(--fg);cursor:pointer}
+.cvc-les button[aria-current="true"]{border-color:var(--fg);background:var(--fg);color:var(--bg)}
+.cvc-les small{display:block;font:500 12px var(--font-mono);opacity:.75}
+.cvc-ph p{margin:4px 0 0;font-size:16px}
+.cvc-bar{height:14px;border-radius:7px;background:var(--p1);overflow:hidden;border:1.5px solid var(--fg);margin:6px 0 2px}
+.cvc-bar i{display:block;height:100%;background:var(--p0);transition:width .4s}
+.cvc-bl{display:flex;justify-content:space-between;font-size:14px;color:var(--muted)}
+.cvc-ev small{color:var(--muted)}
+.cvc-cnt{font-size:16px}
+.cvc-log{margin:0;padding:0 0 0 0;list-style:none;max-height:180px;overflow-y:auto;font:500 14px var(--font-mono);border-top:1px solid var(--line)}
+.cvc-log li{padding:3px 2px;border-bottom:1px solid var(--line)}.cvc-log li[aria-current]{background:var(--surface);font-weight:700}
+.cvc-lr{font-family:var(--font-body);color:var(--muted);font-size:14px}
+.cvc-ctl{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:10px 18px;border-top:1px solid var(--line)}
+.cvc-ctl .btn{padding:8px 14px;min-height:40px}
+.cvc-ctl .seg span{padding:7px 11px}
+@media (min-width:900px){
+  .cvc-main{grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr)}
+  #cvcBoard{max-height:58vh}
+  .cvc-log{max-height:26vh}
+}
+@media (max-width:560px){.cvc-head h2{font-size:19px}.cvc-bubble{font-size:16px}}
+.rtab-scroll{overflow-x:auto}
+.rtab{border-collapse:collapse;min-width:640px;font-size:15px}
+.rtab th,.rtab td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
+.rtab thead th{background:var(--surface)}
+.rcols{display:grid;gap:16px;margin-top:12px}
+@media (min-width:900px){.rcols{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.cx.nocx,svg.nocx .cx{display:none}
+.rdesc{margin:6px 0 0;font-size:15px;color:var(--muted)}
+
+.rules,.rextra,.rcols,.rtab-scroll{min-width:0;max-width:100%}
+.rtab-scroll{overflow-x:auto}
+
+.lang{display:inline-flex;border:1.5px solid var(--fg);border-radius:8px;overflow:hidden}
+.lang button{font:700 14px var(--font-mono);letter-spacing:.06em;padding:0 12px;min-height:44px;background:transparent;color:var(--fg);border:0;cursor:pointer}
+.lang button+button{border-left:1.5px solid var(--fg)}
+.lang button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+
+/* ===== Ludus Latrunculorum: tavola di marmo, cornice rosso pompeiano, oro, vetro bianco e nero ===== */
+:root{
+  --bg:#ebe2cd; --surface:#f6efde; --fg:#2b2018; --muted:#66584a; --line:#cbbd9c;
+  --p0:#f1ede0; --p0-hi:#ffffff; --p1:#23212c; --p1-hi:#5c5f86; --cap:#9b2f24;
+  --font-display:'Cinzel',Georgia,'Times New Roman',serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#17110e; --surface:#211915; --fg:#eadfc9; --muted:#a8998a; --line:#3b2f27; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#17110e; --surface:#211915; --fg:#eadfc9; --muted:#a8998a; --line:#3b2f27; color-scheme:dark}
+h1,h2{letter-spacing:.06em}
+h1{text-transform:uppercase}
+.sw.p0{border:1.5px solid #8d8470}
+.story{background:radial-gradient(ellipse at 50% 45%,#3a1812 0%,#1a0b09 58%,#080403 100%);color:#efe2c4}
+.st-kick{color:#d1ad5a}
+.st-title{color:#f6e8c4;text-shadow:0 0 34px rgba(214,170,90,.4)}
+.st-prog{background:#d1ad5a}
+.st-ui button:hover,.st-end button{border-color:#d1ad5a}
+.hl.pick{fill:rgba(155,47,36,.35);stroke:#c0392b;stroke-width:5}
+.ov.pick{cursor:pointer}
+.ov.pick:hover{fill:rgba(155,47,36,.25)}
+.pc.flip .pi{animation:flipc .38s ease-out}
+@keyframes flipc{0%{transform:scaleY(1)}50%{transform:scaleY(.05)}100%{transform:scaleY(1)}}
+.pc.drop .pi{animation:dropc .36s cubic-bezier(.3,.1,.3,1)}
+@keyframes dropc{0%{transform:scale(1.5);opacity:0}70%{transform:scale(.95);opacity:1}100%{transform:scale(1)}}
+.pc.incp .pi{opacity:.92}
+@media (prefers-reduced-motion: reduce){.pc.flip .pi,.pc.drop .pi{animation:none}}
+.st-title{font-size:clamp(26px,5.6vw,60px);letter-spacing:.05em}
+.cvc-bp.p0{background:#f1ede0;color:#2b2018;border:1px solid #8d8470}
+.cvc-bp.p1{background:#23212c;color:#f1ede0}
+
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="gframe" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a6382b"/><stop offset=".5" stop-color="#8d2a20"/><stop offset="1" stop-color="#6e1d16"/></linearGradient>
+    <linearGradient id="gmarble" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#efe3c6"/><stop offset=".5" stop-color="#e6d8b6"/><stop offset="1" stop-color="#d9c8a0"/></linearGradient>
+    <radialGradient id="glw" cx=".36" cy=".3" r=".85"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#ece7d6"/><stop offset="1" stop-color="#bcb49c"/></radialGradient>
+    <radialGradient id="glb" cx=".36" cy=".3" r=".85"><stop offset="0" stop-color="#5a5d82"/><stop offset=".5" stop-color="#262637"/><stop offset="1" stop-color="#0b0b12"/></radialGradient>
+  </defs>
+</svg>
+
+<main class="wrap">
+  <header class="top">
+    <h1>Ludus Latrunculorum</h1>
+    <p class="sub"><span class="ver">v1.0</span> · Il gioco di strategia dei soldati romani: due eserciti di pedine di vetro su una tavola di 8×8 case. Il «gioco dei briganti» di Ovidio, Marziale e Seneca.</p>
+    <div class="hbtns"><div class="lang" id="langSeg" role="group" aria-label="Lingua / Language"><button type="button" data-lang="it" aria-pressed="true">IT</button><button type="button" data-lang="en" aria-pressed="false">EN</button></div><button type="button" class="btn alt" id="storyBtn">Avvia la storia</button><button type="button" class="btn alt" id="tutBtn">Regole illustrate</button><button type="button" class="btn alt" id="cvcBtn">Tutorial: partita guidata</button></div>
+  </header>
+
+  <div class="stage">
+  <svg id="board" role="group" aria-label="Tavola del ludus latrunculorum" viewBox="0 0 1080 1080"></svg>
+
+  <section class="deck">
+    <div class="panel play" aria-live="polite">
+      <p class="status" id="status"></p>
+      <div class="actions">
+        <button type="button" class="btn alt" id="hintBtn" data-dyn>Suggerimento</button>
+        <button type="button" class="btn alt" id="undoBtn" data-dyn>Annulla</button>
+        <button type="button" class="btn alt" id="drawBtn" data-dyn>Proponi patta</button>
+        <button type="button" class="btn" id="againBtn" hidden>Nuova partita</button>
+      </div>
+    </div>
+    <div class="score">
+      <div class="pcard" id="pc0"></div>
+      <div class="pcard" id="pc1"></div>
+    </div>
+  </section>
+  </div>
+
+  <section class="lower">
+    <div>
+      <h2>Impostazioni</h2>
+      <form id="opts" autocomplete="off">
+        <fieldset id="fsRules"><legend>Regole</legend>
+          <div class="seg wide">
+            <label><input type="radio" name="rset" value="seneca" checked><span>Seneca: blocco e rimozione</span></label>
+            <label><input type="radio" name="rset" value="pisone"><span>Pisone: cattura immediata</span></label>
+            <label><input type="radio" name="rset" value="dux"><span>Dux: movimento libero</span></label>
+          </div>
+          <p class="rdesc" id="rdesc" data-dyn></p></fieldset>
+        <fieldset><legend>Avversario</legend>
+          <div class="seg">
+            <label><input type="radio" name="opp" value="cpu" checked><span>Computer</span></label>
+            <label><input type="radio" name="opp" value="two"><span>Due giocatori</span></label>
+          </div></fieldset>
+        <fieldset id="fsSide"><legend>Giochi con</legend>
+          <div class="seg">
+            <label><input type="radio" name="side" value="0" checked><span>Bianchi</span></label>
+            <label><input type="radio" name="side" value="1"><span>Neri</span></label>
+            <label><input type="radio" name="side" value="r"><span>A sorte</span></label>
+          </div></fieldset>
+        <fieldset id="fsLevel"><legend>Livello del computer</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="1"><span>Facile</span></label>
+            <label><input type="radio" name="lvl" value="2" checked><span>Medio</span></label>
+            <label><input type="radio" name="lvl" value="3"><span>Difficile</span></label>
+          </div></fieldset>
+        <fieldset><legend>Tavola</legend>
+          <label class="chk"><input type="checkbox" id="optCoord" checked><span>Mostra le coordinate (a-h, 1-8)</span></label>
+          <label class="chk"><input type="checkbox" id="optDots" checked><span>Mostra le destinazioni possibili</span></label>
+
+        </fieldset>
+        <fieldset><legend>Audio</legend>
+          <label class="chk"><input type="checkbox" id="optSfx" checked><span>Effetti sonori</span></label>
+        </fieldset>
+        <div class="actions"><button type="button" class="btn" id="newBtn">Nuova partita</button></div>
+      </form>
+    </div>
+    <div>
+      <h2>Cronaca</h2>
+      <ol class="log" id="log"></ol>
+    </div>
+  </section>
+
+  <details class="rules">
+    <summary>Regole, strategia, note e fonti</summary>
+    <div id="rulesDoc" data-dyn></div>
+  </details>
+</main>
+
+<div class="cvc" id="cvc" role="dialog" aria-modal="true" aria-labelledby="cvcTitle" hidden>
+  <div class="cvc-box" id="cvcBox" tabindex="-1">
+    <div class="cvc-head">
+      <div><span class="eyebrow" id="cvcEye" data-dyn></span><h2 id="cvcTitle">Tutorial: partita guidata</h2></div>
+      <button type="button" class="btn alt" id="cvcClose">Chiudi</button>
+    </div>
+    <div class="cvc-tabs" role="tablist" aria-label="Sezioni del tutorial">
+      <button type="button" role="tab" id="cvcTabDemo" data-tab="demo" aria-selected="true">Partita dimostrativa</button>
+      <button type="button" role="tab" id="cvcTabLes" data-tab="les" aria-selected="false">Lezioni</button>
+    </div>
+    <div class="cvc-main">
+      <div class="cvc-bw" id="cvcBw">
+        <svg id="cvcBoard" role="group" aria-label="Tavola del tutorial" viewBox="0 0 1080 1080"></svg>
+        <div class="cvc-bubble" id="cvcBubble" role="status" aria-live="polite" hidden></div>
+      </div>
+      <aside class="cvc-side">
+        <div id="cvcSetup" class="cvc-setup"></div>
+        <div id="cvcInfo" class="cvc-info" aria-live="off"></div>
+        <ol id="cvcLog" class="cvc-log" aria-label="Mosse commentate"></ol>
+      </aside>
+    </div>
+    <div class="cvc-ctl">
+      <button type="button" class="btn alt" id="cvcRestart" data-dyn>Ricomincia</button>
+      <button type="button" class="btn alt" id="cvcPrev" data-dyn>Mossa precedente</button>
+      <button type="button" class="btn" id="cvcStep" data-dyn>Mossa successiva</button>
+      <button type="button" class="btn alt" id="cvcBub" data-dyn>Nascondi i fumetti</button>
+    </div>
+  </div>
+</div>
+
+<div class="story" id="story" role="dialog" aria-modal="true" aria-label="La storia del ludus latrunculorum" hidden>
+  <canvas id="stCv" aria-hidden="true"></canvas>
+  <div class="st-bar t"></div><div class="st-bar b"></div>
+  <div class="st-card" id="stCard"><div class="st-art" id="stArt"></div><p class="st-kick" id="stKick"></p><h2 class="st-title" id="stTitle"></h2><p class="st-body" id="stBody"></p></div>
+  <div class="st-end" id="stEnd"><button type="button" id="stAgain">Rivedi la storia</button><button type="button" id="stBack">Torna al gioco</button></div>
+  <div class="st-ui">
+    <button type="button" id="stPrev">‹ Indietro</button>
+    <button type="button" id="stPause" data-dyn>Pausa</button>
+    <button type="button" id="stNext">Avanti ›</button>
+    <button type="button" id="stMus" data-dyn>Colonna sonora: no</button>
+    <button type="button" id="stClose">Chiudi</button>
+  </div>
+  <div class="st-prog" id="stProg"></div>
+</div>
+
+<div class="tut" id="tut" role="dialog" aria-modal="true" aria-labelledby="tutTitle" hidden>
+  <div class="tut-box" id="tutBox" tabindex="-1">
+    <div class="tut-head">
+      <div><span class="eyebrow" id="tutStep"></span><h2 id="tutTitle">Regole illustrate</h2></div>
+      <button type="button" class="btn alt" id="tutClose">Chiudi</button>
+    </div>
+    <div class="tut-body">
+      <div class="tut-fig" id="tutFig"></div>
+      <div class="tut-text" id="tutText"></div>
+    </div>
+    <div class="tut-foot">
+      <button type="button" class="btn alt" id="tutPrev">Indietro</button>
+      <div class="tut-dots" id="tutDots"></div>
+      <button type="button" class="btn alt" id="tutReplay">Riproduci</button>
+      <button type="button" class="btn" id="tutNext">Avanti</button>
+    </div>
+  </div>
+</div>
+
+<script>
+var LANGKEY='ludus-latrunculorum-lang';
+var LANG=(function(){try{var v=localStorage.getItem(LANGKEY);if(v==='it'||v==='en')return v;}catch(e){}return 'it';})();
+function _(it,en){return LANG==='en'?en:it;}
+var GAME_TITLE={it:'Ludus Latrunculorum',en:'Ludus Latrunculorum'};
+document.title=GAME_TITLE[LANG];
+document.documentElement.lang=LANG;
+</script>
+<script>
+/*ENGINE_START*/
+/* ===== Ludus latrunculorum: motore (8×8) ===== */
+const N=8, NN=64, LET='abcdefgh';
+const NAMES=['Albi','Nigri'];
+const sq=i=>LET[i&7]+(8-(i>>3));
+const idx=s=>(8-(+s.slice(1)))*8+LET.indexOf(s[0]);
+const CORNERS=[0,7,56,63];
+const NBR=[];(function(){for(let i=0;i<NN;i++){const r=i>>3,c=i&7;NBR.push([c<7?i+1:-1,c>0?i-1:-1,r<7?i+8:-1,r>0?i-8:-1]);}})();
+const sideOf=v=>(v===1||v===3)?0:1;
+const RS={
+  seneca:{place:true,n:16,rook:false,inc:true,dux:false,corner:true},
+  pisone:{place:true,n:16,rook:false,inc:false,dux:false,corner:true},
+  dux:{place:false,n:16,rook:true,inc:false,dux:true,corner:false}
+};
+const RULE_IDS=['seneca','pisone','dux'];
+const QUIET_LIMIT=60;
+const EXP={thrOwnTurn:60,thrOppTurn:120,coh:0,contact:-6};
+const LEVELS={1:{d:1,dp:1,noise:70,nodes:8000,ms:400},2:{d:3,dp:2,noise:0,nodes:70000,ms:900},3:{d:5,dp:3,noise:0,nodes:380000,ms:1500}};
+
+function newState(o){
+  o=o||{}; const rid=o.rules||'seneca', R=RS[rid];
+  const st={rid,b:new Int8Array(NN),inc:new Uint8Array(NN),fl:new Int8Array(NN*2).fill(-1),turn:0,phase:R.place?'place':'move',
+    placed:[0,0],caps:[0,0],ply:0,quiet:0,prev:[-1,-1,-1,-1],winner:null,over:null,moves:[],fx:null,hist:{},last:null,rmDone:false,rmList:[],maxPly:o.maxPly||0};
+  if(!R.place){
+    for(let c=0;c<8;c++){st.b[48+c]=1;st.b[56+c]=1;st.b[c]=2;st.b[8+c]=2;}
+    st.b[56+3]=3; st.b[4]=4;
+  }
+  st.hist[posKey(st)]=1;
+  st.moves=legalMoves(st);
+  return st;
+}
+function cloneState(s,deep){
+  const c={rid:s.rid,b:s.b.slice(),inc:s.inc.slice(),fl:s.fl.slice(),turn:s.turn,phase:s.phase,placed:s.placed.slice(),caps:s.caps.slice(),ply:s.ply,quiet:s.quiet,
+    prev:s.prev.slice(),winner:s.winner,over:s.over,moves:s.moves,fx:s.fx,hist:deep?Object.assign({},s.hist):s.hist,last:s.last,rmDone:s.rmDone,rmList:s.rmList.slice(),maxPly:s.maxPly};
+  return c;
+}
+function posKey(s){let k='';for(let i=0;i<NN;i++)k+=String.fromCharCode(48+s.b[i]+(s.inc[i]?8:0));return k+s.turn+s.phase;}
+const countOf=(b,v)=>{let n=0;for(let i=0;i<NN;i++)if(b[i]===v)n++;return n;};
+const pieceCount=(st,s)=>{let n=0;for(let i=0;i<NN;i++){const v=st.b[i];if(v&&sideOf(v)===s)n++;}return n;};
+
+/* sandwich: elenco di pedine bloccate dalla pedina appena arrivata in t */
+function trapsOf(st,t,me){
+  const R=RS[st.rid],b=st.b,inc=st.inc,out=[];
+  const own=j=>{const v=b[j];return v&&sideOf(v)===me&&!inc[j];};
+  for(let k=0;k<4;k++){
+    const n1=NBR[t][k]; if(n1<0)continue;
+    const v1=b[n1]; if(!v1||sideOf(v1)===me||inc[n1]||v1>2)continue;
+    const n2=NBR[n1][k]; if(n2<0)continue;
+    if(own(n2))out.push({n:n1,a:t,b:n2});
+  }
+  if(R.corner){
+    for(const c of CORNERS){
+      const v=b[c]; if(!v||sideOf(v)===me||inc[c]||v>2)continue;
+      const a=NBR[c].filter(x=>x>=0);
+      if((a[0]===t||a[1]===t)&&own(a[0])&&own(a[1])&&!out.some(o=>o.n===c))out.push({n:c,a:a[0],b:a[1]});
+    }
+  }
+  return out;
+}
+/* il dux è immobilizzato se è circondato da pedine nemiche (il bordo conta come un lato) e ne ha almeno due accanto */
+function duxImmobile(st,s){
+  let d=-1;for(let i=0;i<NN;i++)if(st.b[i]===3+s){d=i;break;}
+  if(d<0)return false;
+  let en=0;
+  for(let k=0;k<4;k++){const j=NBR[d][k];if(j<0)continue;const v=st.b[j];if(!v||sideOf(v)===s)return false;en++;}
+  return en>=2;
+}
+function duxBlocked(st,s){
+  let d=-1;for(let i=0;i<NN;i++)if(st.b[i]===3+s){d=i;break;}
+  if(d<0)return 0;let n=0;
+  for(let k=0;k<4;k++){const j=NBR[d][k];if(j<0)n+=.5;else if(st.b[j]&&sideOf(st.b[j])!==s)n++;}
+  return n;
+}
+
+function legalMoves(st){
+  const R=RS[st.rid],b=st.b,me=st.turn,out=[];
+  if(st.phase==='place'){for(let i=0;i<NN;i++)if(!b[i])out.push({k:'p',t:i,f:-1,n:0});return out;}
+  if(st.phase==='pick'){st.rmList.forEach(i=>out.push({k:'r',rm:i,t:i,f:-1,n:0}));return out;}
+  if(st.phase!=='move')return out;
+  const pf=st.prev[2*me],pt=st.prev[2*me+1];
+  for(let i=0;i<NN;i++){
+    const v=b[i]; if(!v||sideOf(v)!==me||st.inc[i])continue;
+    const dest=[];
+    if(R.rook){
+      for(let k=0;k<4;k++){let j=NBR[i][k];while(j>=0&&!b[j]){dest.push([j,0]);j=NBR[j][k];}}
+    } else {
+      const seen=new Uint8Array(NN);seen[i]=1;
+      for(let k=0;k<4;k++){const j=NBR[i][k];if(j>=0&&!b[j]&&!seen[j]&&!(i===pt&&j===pf)){seen[j]=1;dest.push([j,0]);}}
+      b[i]=0; const stack=[i];
+      while(stack.length){
+        const p=stack.pop();
+        for(let k=0;k<4;k++){const m=NBR[p][k];if(m<0)continue;const w=b[m];if(!w||sideOf(w)!==me)continue;const l=NBR[m][k];
+          if(l>=0&&!b[l]&&l!==i){ if(!seen[l]){seen[l]=1;dest.push([l,1]);stack.push(l);} else if(!stack.includes(l)&&!dest.some(d=>d[0]===l&&d[1]===1)){/* già raggiungibile a passo: nulla */} }
+        }
+      }
+      b[i]=v;
+    }
+    for(const [j,lp] of dest){
+      b[i]=0;b[j]=v;const n=trapsOf(st,j,me).length;b[j]=0;b[i]=v;
+      out.push({k:'m',f:i,t:j,n,leap:lp});
+    }
+  }
+  return out;
+}
+
+function ownActive(st,i,s){const v=st.b[i];return v&&sideOf(v)===s&&!st.inc[i];}
+function doRemove(st,i,fx){
+  const v=st.b[i];st.b[i]=0;st.inc[i]=0;st.caps[st.turn]++;st.quiet=0;
+  st.fl[2*i]=-1;st.fl[2*i+1]=-1;
+  if(fx)fx.rm.push({i,v});
+}
+/* all'inizio del turno: le pedine bloccate dall'avversario vengono tolte da chi le ha bloccate, se i due bloccanti sono ancora al loro posto */
+function startTurn(st,fx){
+  const R=RS[st.rid]; st.rmDone=false; st.rmList=[];
+  if(!R.inc||st.phase!=='move')return;
+  const me=st.turn,rm=[];
+  for(let i=0;i<NN;i++){
+    if(!st.inc[i]||!st.b[i]||sideOf(st.b[i])!==1-me)continue;
+    const a=st.fl[2*i],c=st.fl[2*i+1];
+    if(a>=0&&c>=0&&ownActive(st,a,me)&&ownActive(st,c,me))rm.push(i);
+    else{st.inc[i]=0;st.fl[2*i]=-1;st.fl[2*i+1]=-1;if(fx)fx.freed.push(i);}
+  }
+  st.rmList=rm;
+  if(rm.length===1){doRemove(st,rm[0],fx);st.rmDone=true;st.rmList=[];}
+  else if(rm.length>1)st.phase='pick';
+}
+function finish(st,mover){
+  if(st.phase==='over')return;
+  const R=RS[st.rid];
+  const end=(w,why)=>{st.phase='over';st.winner=w;st.over=why;st.moves=[];};
+  const byCaps=why=>{const a=st.caps[0],c=st.caps[1];end(a>c?0:c>a?1:'draw',why);};
+  if(st.phase==='place')return;
+  if(R.dux&&mover!=null){
+    if(duxImmobile(st,1-mover)){end(mover,'dux');return;}
+    if(duxImmobile(st,mover)){end(1-mover,'dux');return;}
+  }
+  const p0=pieceCount(st,0),p1=pieceCount(st,1);
+  if(p0<=1||p1<=1){
+    if(R.dux)end(p0<=1?1:0,'material'); else byCaps('material');
+    return;
+  }
+  if(st.phase==='move'&&st.moves.length===0){
+    if(R.dux)end(1-st.turn,'nomove'); else byCaps('nomove');
+    return;
+  }
+  if(st.quiet>=QUIET_LIMIT){
+    const a=p0-countInc(st,0),c=p1-countInc(st,1);
+    if(a!==c)end(a>c?0:1,'limit'); else byCaps('limit');
+    return;
+  }
+  if(st.maxPly&&st.ply>=st.maxPly)end('draw','cap');
+}
+const countInc=(st,s)=>{let n=0;for(let i=0;i<NN;i++)if(st.inc[i]&&st.b[i]&&sideOf(st.b[i])===s)n++;return n;};
+
+function applyMove(st,mv,quiet){
+  const R=RS[st.rid],me=st.turn,b=st.b,ev=[];
+  const fx={k:mv.k,f:mv.f==null?-1:mv.f,t:mv.t==null?-1:mv.t,pc:0,caps:[],inc:[],rm:[],freed:[],me};
+  st.fx=fx; st.ply++; st.last={f:fx.f,t:fx.t,k:mv.k};
+  const no=Math.floor((st.ply+1)/2);
+  const E=(msg)=>{if(!quiet)ev.push({p:me,n:null,msg});};
+  if(mv.k==='r'){
+    const v=b[mv.rm]; doRemove(st,mv.rm,fx); st.rmDone=true; st.rmList=[]; st.phase='move';
+    if(!quiet)ev.push({p:me,n:null,msg:_('Toglie la pedina bloccata in '+sq(mv.rm)+'.','Removes the trapped counter on '+sq(mv.rm)+'.')});
+    st.moves=legalMoves(st); finish(st,null);
+    return ev;
+  }
+  let mn='';
+  if(mv.k==='p'){
+    b[mv.t]=me+1; fx.pc=me+1; st.placed[me]++;
+    if(!quiet)ev.push({p:me,n:no,msg:_('Piazza '+sq(mv.t)+'.','Places '+sq(mv.t)+'.')});
+    if(st.placed[0]>=R.n&&st.placed[1]>=R.n)st.phase='move';
+  } else {
+    const v=b[mv.f]; b[mv.f]=0; b[mv.t]=v; fx.pc=v; st.prev[2*me]=mv.f; st.prev[2*me+1]=mv.t;
+    // il pezzo che si muove non è più bloccato (non può esserlo: solo pezzi attivi si muovono)
+    const tr=trapsOf(st,mv.t,me);
+    for(const x of tr){
+      if(R.inc){st.inc[x.n]=1;st.fl[2*x.n]=x.a;st.fl[2*x.n+1]=x.b;fx.inc.push(x.n);}
+      else{fx.caps.push({i:x.n,v:b[x.n]});b[x.n]=0;st.caps[me]++;}
+    }
+    st.quiet=tr.length?0:st.quiet+1;
+    if(!quiet){
+      let m=sq(mv.f)+(mv.leap?'×':'–')+sq(mv.t);
+      if(tr.length)m+=R.inc?_(' · blocca '+tr.map(x=>sq(x.n)).join(', '),' · traps '+tr.map(x=>sq(x.n)).join(', ')):_(' · cattura '+tr.map(x=>sq(x.n)).join(', '),' · captures '+tr.map(x=>sq(x.n)).join(', '));
+      ev.push({p:me,n:no,msg:m});
+    }
+  }
+  st.turn=1-me;
+  startTurn(st,fx);
+  if(!quiet&&fx.rm.length)ev.push({p:1-me,n:null,msg:_('Toglie '+fx.rm.map(x=>sq(x.i)).join(', ')+' (bloccata).','Removes '+fx.rm.map(x=>sq(x.i)).join(', ')+' (trapped).')});
+  if(!quiet&&fx.freed.length)ev.push({p:null,n:null,msg:_('Liberata: '+fx.freed.map(sq).join(', ')+'.','Freed: '+fx.freed.map(sq).join(', ')+'.')});
+  st.moves=legalMoves(st);
+  finish(st,mv.k==='m'?me:null);
+  if(st.phase!=='over'&&!quiet){const k=posKey(st);st.hist[k]=(st.hist[k]||0)+1;if(st.hist[k]>=3){st.phase='over';st.winner='draw';st.over='repeat';st.moves=[];}}
+  return ev;
+}
+
+/* ===== valutazione ===== */
+function evalSide(st,s){
+  const R=RS[st.rid],b=st.b,inc=st.inc; let sc=(st.caps[s]-st.caps[1-s])*150;
+  for(let i=0;i<NN;i++){
+    const v=b[i]; if(!v)continue; const o=sideOf(v), sg=o===s?1:-1; let x=0;
+    if(inc[i])x-=75;
+    else{
+      const r=i>>3,c=i&7;
+      x+=(3.5-Math.abs(c-3.5)+3.5-Math.abs(r-3.5))*1.5;
+      let fr=0;
+      for(let ax=0;ax<2;ax++){
+        const a=NBR[i][ax*2],d=NBR[i][ax*2+1]; if(a<0||d<0)continue;
+        const va=b[a],vd=b[d], fa=va&&sideOf(va)===o, fd=vd&&sideOf(vd)===o;
+        if(fa||fd){fr++;continue;}
+        const ea=va&&!inc[a], ed=vd&&!inc[d];
+        if((ea&&!vd)||(ed&&!va))x-=(st.turn===1-o?EXP.thrOppTurn:EXP.thrOwnTurn);
+      }
+      x+=fr*EXP.coh;
+    }
+    sc+=sg*x;
+  }
+  if(R.dux){sc+=(duxBlocked(st,1-s)**2-duxBlocked(st,s)**2)*9;}
+  return sc;
+}
+function placeScore(st,t,me){
+  const b=st.b;let s=0;
+  const r=t>>3,c=t&7;s+=(3.5-Math.abs(c-3.5)+3.5-Math.abs(r-3.5))*1.5;
+  for(let k=0;k<4;k++){const j=NBR[t][k];if(j<0)continue;const v=b[j];if(!v)continue;
+    if(sideOf(v)===me)s+=6;
+    else{const o=NBR[t][k^1];if(o>=0&&!b[o])s-=EXP.contact;}}
+  return s;
+}
+function orderMoves(st,K){
+  const me=st.turn,ms=st.moves.slice();
+  if(st.phase==='place'){
+    ms.forEach(m=>{m.o=placeScore(st,m.t,me);});
+    ms.sort((a,c)=>c.o-a.o);
+    return K&&ms.length>K?ms.slice(0,K):ms;
+  }
+  ms.forEach(m=>{m.o=m.n*1000+(m.k==='r'?500:0)+(m.leap?4:0)+((3.5-Math.abs((m.t&7)-3.5)+3.5-Math.abs((m.t>>3)-3.5)));});
+  ms.sort((a,c)=>c.o-a.o);
+  return ms;
+}
+function negamax(st,depth,alpha,beta,ply,C){
+  if(st.phase==='over'){if(st.winner==='draw')return 0;return st.winner===st.turn?100000-ply:-(100000-ply);}
+  if(depth<=0)return evalSide(st,st.turn);
+  if(++C.nodes>C.max||((C.nodes&511)===0&&Date.now()-C.t0>C.ms)){C.stop=true;return evalSide(st,st.turn);}
+  const ms=orderMoves(st,st.phase==='place'?C.K:0);
+  let best=-1e9;
+  for(const m of ms){
+    const ch=cloneState(st);applyMove(ch,m,true);
+    const same=ch.turn===st.turn;
+    const v=same?negamax(ch,depth-1,alpha,beta,ply+1,C):-negamax(ch,depth-1,-beta,-alpha,ply+1,C);
+    if(v>best)best=v; if(best>alpha)alpha=best; if(alpha>=beta||C.stop)break;
+  }
+  return best;
+}
+function params(st,level,over){
+  const L=LEVELS[level]||LEVELS[2],o=over||{};
+  const pl=st.phase==='place';
+  return {d:o.d||(pl?L.dp:L.d),nodes:o.nodes||L.nodes,ms:o.ms||L.ms,noise:L.noise,K:pl?(level===3?8:level===2?10:14):0};
+}
+function rank(st,level,over){
+  const P=params(st,level,over),C={nodes:0,max:P.nodes*3,t0:Date.now(),ms:P.ms*2,stop:false,K:P.K||10};
+  const ms=st.moves,res=[];
+  const order=orderMoves(st,st.phase==='place'?Math.max(P.K,14):0);
+  for(const m of order){
+    const ch=cloneState(st);applyMove(ch,m,true);const same=ch.turn===st.turn;
+    const v=same?negamax(ch,Math.max(0,P.d-1),-1e9,1e9,1,C):-negamax(ch,Math.max(0,P.d-1),-1e9,1e9,1,C);
+    res.push({i:ms.indexOf(m),v});
+  }
+  return res;
+}
+function cpuChoose(st,level,rng){
+  rng=rng||Math.random;
+  const P=params(st,level),C={nodes:0,max:P.nodes,t0:Date.now(),ms:P.ms,stop:false,K:P.K||10};
+  let order=orderMoves(st,st.phase==='place'?Math.max(P.K,14):0), bestMv=order[0];
+  if(order.length===1)return st.moves.indexOf(order[0]);
+  for(let d=1;d<=P.d;d++){
+    let alpha=-1e9,bm=null,done=true;const vals=[];
+    for(const m of order){
+      const ch=cloneState(st);applyMove(ch,m,true);const same=ch.turn===st.turn;
+      let v=same?negamax(ch,d-1,alpha,1e9,1,C):-negamax(ch,d-1,-1e9,-alpha+0,1,C);
+      if(C.stop){done=false;break;}
+      v+=rng()*(P.noise||1.5); vals.push([m,v]);
+      if(v>alpha){alpha=v;bm=m;}
+    }
+    if(!done){ if(d===1&&bm)bestMv=bm; break; }
+    if(bm){bestMv=bm;order=vals.sort((a,c)=>c[1]-a[1]).map(x=>x[0]).concat(order.filter(m=>!vals.some(x=>x[0]===m)));}
+    if(Math.abs(alpha)>90000)break;
+  }
+  return st.moves.indexOf(bestMv);
+}
+
+/* ===== spiegazioni per il tutorial ===== */
+function threatsFor(st,s){
+  // pedine dell'avversario di s che s potrebbe bloccare al prossimo turno (stato in cui tocca a s)
+  const c=cloneState(st);c.turn=s;c.phase=c.phase==='over'?'over':'move';
+  const ms=legalMoves(c),out=new Set();
+  for(const m of ms){if(!m.n)continue;const v=c.b[m.f];c.b[m.f]=0;c.b[m.t]=v;trapsOf(c,m.t,s).forEach(x=>out.add(x.n));c.b[m.t]=0;c.b[m.f]=v;}
+  return [...out];
+}
+function explain(st,mv){
+  const me=st.turn,R=RS[st.rid],rs=[];
+  if(mv.k==='r'){rs.push({c:'remove',sq:[mv.rm]});return rs;}
+  const ch=cloneState(st);applyMove(ch,mv,true);
+  if(ch.phase==='over'&&ch.winner===me){rs.push({c:ch.over==='dux'?'win_dux':'win_end',why:ch.over});return rs;}
+  if(mv.k==='p'){
+    const fr=NBR[mv.t].filter(j=>j>=0&&st.b[j]&&sideOf(st.b[j])===me).length;
+    const en=NBR[mv.t].some(j=>j>=0&&st.b[j]&&sideOf(st.b[j])!==me);
+    const cen=(3.5-Math.abs((mv.t&7)-3.5)+3.5-Math.abs((mv.t>>3)-3.5));
+    if(fr>=2)rs.push({c:'p_group',n:fr,sq:[mv.t]});
+    else if(fr===1)rs.push({c:'p_pair',sq:[mv.t]});
+    if(en)rs.push({c:'p_contact',sq:[mv.t]});
+    if(cen>=5)rs.push({c:'p_center'});
+    if(!rs.length)rs.push({c:'p_free'});
+    return rs;
+  }
+  const tr=ch.fx.caps.map(x=>x.i).concat(ch.fx.inc);
+  if(tr.length)rs.push({c:R.inc?'trap_inc':'trap',n:tr.length,sq:tr});
+  if(ch.fx.freed.length)rs.push({c:'freed',sq:ch.fx.freed});
+  const was=threatsFor(Object.assign(cloneState(st),{turn:me}),1-me); // minacce dell'avversario sulle nostre pedine
+  const before=threatsFor(st,1-me), after=ch.phase==='over'?[]:threatsFor(ch,1-me);
+  if(before.includes(mv.f))rs.push({c:'escape',sq:[mv.t]});
+  else{const fixed=before.filter(x=>!after.includes(x)&&st.b[x]);if(fixed.length)rs.push({c:'save',sq:fixed});}
+  if(ch.phase!=='over'){const th=threatsFor(ch,me);const nw=th.filter(x=>!threatsFor(st,me).includes(x));if(nw.length)rs.push({c:'threat',sq:nw});}
+  if(mv.leap)rs.push({c:'leap'});
+  if(R.dux){const a=duxBlocked(st,1-me),c=duxBlocked(ch,1-me);if(c>a)rs.push({c:'dux_press',n:c});const a2=duxBlocked(st,me),c2=duxBlocked(ch,me);if(c2<a2)rs.push({c:'dux_free'});}
+  if(!rs.length)rs.push({c:mv.leap?'leap':'quiet'});
+  return rs;
+}
+function phaseOf(st){
+  if(st.phase==='place')return 'place';
+  const tot=pieceCount(st,0)+pieceCount(st,1);
+  return tot>=26?'open':tot>=14?'mid':'end';
+}
+/*ENGINE_END*/
+
+</script>
+<script>
+(function(){
+'use strict';
+const $=(s,r)=>(r||document).querySelector(s);
+/* ===== lingua: selettore IT/EN, traduzione dell'interfaccia statica, ganci per i testi dinamici ===== */
+const langHooks=[];
+const I18N_EN={"Avvia la storia": "Start the story", "Regole illustrate": "Illustrated rules", "Tutorial: partita guidata": "Tutorial: guided game", "Nuova partita": "New game", "Impostazioni": "Settings", "Regole": "Rules", "Avversario": "Opponent", "Computer": "Computer", "Due giocatori": "Two players", "Giochi con": "You play", "A sorte": "Random", "Livello del computer": "Computer level", "Facile": "Easy", "Medio": "Medium", "Difficile": "Hard", "Tavola": "Board", "Mostra le destinazioni possibili": "Show possible destinations", "Audio": "Audio", "Effetti sonori": "Sound effects", "Cronaca": "Log", "Regole, strategia, note e fonti": "Rules, strategy, notes and sources", "Chiudi": "Close", "Sezioni del tutorial": "Tutorial sections", "Partita dimostrativa": "Demonstration game", "Lezioni": "Lessons", "Tavola del tutorial": "Tutorial board", "Mosse commentate": "Annotated moves", "Rivedi la storia": "Watch the story again", "Torna al gioco": "Back to the game", "‹ Indietro": "‹ Back", "Avanti ›": "Next ›", "Indietro": "Back", "Riproduci": "Replay", "Avanti": "Next", "Ludus Latrunculorum": "Ludus Latrunculorum", "<span class=\"ver\">v1.0<\/span> · Il gioco di strategia dei soldati romani: due eserciti di pedine di vetro su una tavola di 8×8 case. Il «gioco dei briganti» di Ovidio, Marziale e Seneca.": "<span class=\"ver\">v1.0<\/span> · The strategy game of the Roman soldiers: two armies of glass counters on a board of 8×8 squares. The “game of the brigands” of Ovid, Martial and Seneca.", "Lingua / Language": "Lingua / Language", "IT": "IT", "EN": "EN", "Tavola del ludus latrunculorum": "Ludus latrunculorum board", "Seneca: blocco e rimozione": "Seneca: trap and removal", "Pisone: cattura immediata": "Piso: immediate capture", "Dux: movimento libero": "Dux: free movement", "Bianchi": "Whites", "Neri": "Blacks", "Mostra le coordinate (a-h, 1-8)": "Show the coordinates (a-h, 1-8)", "La storia del ludus latrunculorum": "The story of the ludus latrunculorum"};
+const i18nUnits=[];
+(function(){
+  const INL=/^(B|I|EM|STRONG|SMALL|SPAN|CODE|BR|A|SUB|SUP|U)$/i;
+  const walk=el=>{
+    if(el.nodeType!==1||el.hasAttribute('data-dyn'))return;
+    ['aria-label','title'].forEach(a=>{if(el.hasAttribute(a))i18nUnits.push({el,attr:a,it:el.getAttribute(a)});});
+    if(/^(SCRIPT|STYLE|SVG|CANVAS|NOSCRIPT)$/i.test(el.tagName))return;
+    let hasText=false,allInline=true;
+    el.childNodes.forEach(n=>{if(n.nodeType===3&&n.nodeValue.trim())hasText=true;else if(n.nodeType===1&&!INL.test(n.tagName))allInline=false;});
+    if(hasText&&allInline){i18nUnits.push({el,attr:null,it:el.innerHTML.trim()});return;}
+    el.childNodes.forEach(walk);
+  };
+  walk(document.body);
+})();
+window.__i18nKeys=i18nUnits.map(u=>u.it);
+function i18nApply(){
+  i18nUnits.forEach(u=>{
+    const v=LANG==='en'&&I18N_EN[u.it]!=null?I18N_EN[u.it]:u.it;
+    if(u.attr)u.el.setAttribute(u.attr,v); else if(u.el.innerHTML.trim()!==v)u.el.innerHTML=v;
+  });
+  document.querySelectorAll('#langSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lang===LANG?'true':'false'));
+  document.documentElement.lang=LANG; document.title=GAME_TITLE[LANG];
+}
+function setLang(l){
+  if(l!=='it'&&l!=='en')return; LANG=l; try{localStorage.setItem(LANGKEY,l);}catch(e){}
+  i18nApply(); langHooks.forEach(f=>{try{f();}catch(e){console.error("hook",e)}});
+}
+document.querySelectorAll('#langSeg button').forEach(b=>b.addEventListener('click',()=>setLang(b.dataset.lang)));
+i18nApply();
+
+
+const NS='http://www.w3.org/2000/svg';
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const C=110, G0=100, W=G0*2+N*C, KS=C/112;
+const cxy=i=>({x:G0+(i&7)*C+C/2,y:G0+(i>>3)*C+C/2});
+const GOLD='#c29a3b';
+
+/* ===== tavola: marmo e cornice rosso pompeiano con greca; pedine di vetro ===== */
+function Board(svg,opt){
+  opt=opt||{};
+  const uid='b'+Math.floor(Math.random()*1e6);
+  const key='<path d="M4 28V4H28V24H12V12H20" fill="none" stroke="#8a6a24" stroke-width="3.4" stroke-linecap="square"/>';
+  let h='<defs><pattern id="'+uid+'mh" width="32" height="32" patternUnits="userSpaceOnUse">'+key+'</pattern>'
+   +'<pattern id="'+uid+'mv" width="32" height="32" patternUnits="userSpaceOnUse" patternTransform="rotate(90)">'+key+'</pattern></defs>';
+  h+='<rect x="0" y="0" width="'+W+'" height="'+W+'" rx="18" fill="url(#gframe)"/>';
+  h+='<rect x="9" y="9" width="'+(W-18)+'" height="'+(W-18)+'" rx="12" fill="none" stroke="'+GOLD+'" stroke-width="4"/>';
+  h+='<rect x="20" y="20" width="'+(W-40)+'" height="'+(W-40)+'" fill="#efe3c6" stroke="#5a3a18" stroke-opacity=".7" stroke-width="3"/>';
+  /* greca: quattro lati */
+  const L=W-2*64;
+  h+='<rect x="64" y="26" width="'+L+'" height="32" fill="url(#'+uid+'mh)"/><rect x="64" y="'+(W-58)+'" width="'+L+'" height="32" fill="url(#'+uid+'mh)"/>';
+  h+='<rect x="26" y="64" width="32" height="'+L+'" fill="url(#'+uid+'mv)"/><rect x="'+(W-58)+'" y="64" width="32" height="'+L+'" fill="url(#'+uid+'mv)"/>';
+  /* rosoni d'angolo */
+  [[42,42],[W-42,42],[42,W-42],[W-42,W-42]].forEach(p=>{
+    h+='<g transform="translate('+p[0]+' '+p[1]+')"><circle r="24" fill="#9b2f24" stroke="'+GOLD+'" stroke-width="3"/>';
+    for(let k=0;k<8;k++)h+='<ellipse rx="4.6" ry="11" cy="-11" fill="'+GOLD+'" transform="rotate('+(k*45)+')"/>';
+    h+='<circle r="4.5" fill="#efe3c6"/></g>';
+  });
+  /* campo di marmo */
+  h+='<rect x="'+(G0-5)+'" y="'+(G0-5)+'" width="'+(N*C+10)+'" height="'+(N*C+10)+'" fill="#4a3320"/>';
+  h+='<rect x="'+G0+'" y="'+G0+'" width="'+(N*C)+'" height="'+(N*C)+'" fill="url(#gmarble)"/>';
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){h+='<rect x="'+(G0+c*C)+'" y="'+(G0+r*C)+'" width="'+C+'" height="'+C+'" fill="'+(((r+c)&1)?'#b9a783':'#fff7e4')+'" fill-opacity="'+(((r+c)&1)?'.26':'.3')+'"/>';}
+  for(let k=0;k<9;k++){const y=G0+30+k*92,a=22*Math.sin(k*2.1);h+='<path d="M'+G0+' '+y+'C'+(G0+250)+' '+(y+a)+' '+(G0+560)+' '+(y-a)+' '+(G0+N*C)+' '+(y+a*.4)+'" fill="none" stroke="#7d8a82" stroke-opacity="'+(.07+(k%3)*.03)+'" stroke-width="'+(1.2+(k%3))+'"/>';}
+  for(let i=0;i<=N;i++){const p=G0+i*C;h+='<path class="cl" d="M'+p+' '+G0+'V'+(G0+N*C)+'M'+G0+' '+p+'H'+(G0+N*C)+'"/>';}
+  /* coordinate */
+  let co='';
+  for(let c=0;c<N;c++){const x=G0+c*C+C/2;co+='<text class="cn" x="'+x+'" y="'+(G0-22)+'">'+LET[c]+'</text><text class="cn" x="'+x+'" y="'+(G0+N*C+40)+'">'+LET[c]+'</text>';}
+  for(let r=0;r<N;r++){const y=G0+r*C+C/2+9;co+='<text class="cn" x="'+(G0-32)+'" y="'+y+'">'+(N-r)+'</text><text class="cn" x="'+(G0+N*C+32)+'" y="'+y+'">'+(N-r)+'</text>';}
+  h+='<g class="crd">'+co+'</g>';
+  h+='<g class="cells"></g><g class="rul"></g><g class="ann"></g><g class="pcs"></g><g class="dts"></g><g class="ovs"></g>';
+  svg.setAttribute('viewBox','0 0 '+W+' '+W);
+  svg.innerHTML=h;
+  const rulG=svg.querySelector('.rul'), cellsG=svg.querySelector('.cells'), annG=svg.querySelector('.ann'), pcsG=svg.querySelector('.pcs'), dtsG=svg.querySelector('.dts'), ovsG=svg.querySelector('.ovs');
+  const ov=[], hl=[], pcs=new Array(NN).fill(null);
+  for(let i=0;i<NN;i++){
+    const p=cxy(i),r=document.createElementNS(NS,'rect'),q=document.createElementNS(NS,'rect');
+    r.setAttribute('class','ov');r.setAttribute('data-i',i);q.setAttribute('class','hl');
+    [r,q].forEach(e=>{e.setAttribute('x',p.x-C/2);e.setAttribute('y',p.y-C/2);e.setAttribute('width',C);e.setAttribute('height',C);});
+    ovsG.appendChild(r);cellsG.appendChild(q);ov.push(r);hl.push(q);
+  }
+  const HLC={sel:1,last:1,lane:1,hint:1,win:1,dst:1,pick:1};
+  /* pedina: vetro bianco latteo o nero; il dux ha corona dorata; «incitus» = rovesciata sul lato piatto */
+  const pieceSVG=(v,inc)=>{
+    const o=sideOf(v), dux=v>2;
+    let s='<g class="pi"><g transform="scale('+KS.toFixed(3)+')">';
+    s+='<ellipse cx="3" cy="7" rx="46" ry="44" fill="rgba(0,0,0,.34)"/>';
+    if(inc){
+      s+='<circle r="45" fill="'+(o?'#2c2a33':'#a79f8a')+'" stroke="'+(o?'#14131a':'#6f6552')+'" stroke-width="3"/><circle r="36" fill="none" stroke="'+(o?'#4a4857':'#8d8470')+'" stroke-width="2" stroke-dasharray="5 5"/>'
+        +'<path d="M-24 -24L24 24M24 -24L-24 24" stroke="'+(o?'#4d4a5a':'#8c8470')+'" stroke-width="3"/><circle r="41" fill="none" stroke="#9b2f24" stroke-width="4.5" stroke-opacity=".9"/>';
+      return s+'</g></g>';
+    }
+    if(o){
+      s+='<circle r="45" fill="#0d0d16"/><circle r="41.5" fill="url(#glb)"/><circle r="41.5" fill="none" stroke="#5c5f86" stroke-opacity=".55" stroke-width="2"/>'
+        +'<ellipse cx="-14" cy="-18" rx="17" ry="9.5" fill="#fff" fill-opacity=".34" transform="rotate(-32 -14 -18)"/><ellipse cx="18" cy="22" rx="10" ry="4.5" fill="#8c92d6" fill-opacity=".25" transform="rotate(-32 18 22)"/>';
+    } else {
+      s+='<circle r="45" fill="#a89c80"/><circle r="41.5" fill="url(#glw)"/><circle r="41.5" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="2"/>'
+        +'<ellipse cx="-14" cy="-18" rx="17" ry="9.5" fill="#fff" fill-opacity=".85" transform="rotate(-32 -14 -18)"/><ellipse cx="18" cy="22" rx="10" ry="4.5" fill="#bfd5d0" fill-opacity=".55" transform="rotate(-32 18 22)"/>';
+    }
+    if(dux){
+      s+='<circle r="33" fill="none" stroke="'+GOLD+'" stroke-width="5.5"/><circle r="28.5" fill="none" stroke="#7a5a14" stroke-width="1.4"/>'
+        +'<path d="M-17 9L-17 -9L-8.5 0L0 -13L8.5 0L17 -9L17 9Z" fill="'+GOLD+'" stroke="#7a5a14" stroke-width="2.4" stroke-linejoin="round"/><circle cx="0" cy="-17" r="2.6" fill="'+GOLD+'"/><circle cx="-17" cy="-12" r="2.3" fill="'+GOLD+'"/><circle cx="17" cy="-12" r="2.3" fill="'+GOLD+'"/>';
+    }
+    return s+'</g></g>';
+  };
+  const place=(el,i)=>{const p=cxy(i);el.style.transform='translate('+p.x+'px,'+p.y+'px)';};
+  const keyOf=(v,inc)=>v+(inc?8:0);
+  const mk=(v,inc,i)=>{const g=document.createElementNS(NS,'g');g.setAttribute('class','pc nt'+(inc?' incp':''));g.setAttribute('data-v',keyOf(v,inc));g.innerHTML=pieceSVG(v,inc);place(g,i);pcsG.appendChild(g);return g;};
+  const B={svg,ov,opt,
+    sync(b,inc){
+      for(let i=0;i<NN;i++){
+        const v=b[i], k=v?keyOf(v,inc&&inc[i]):0, el=pcs[i];
+        if(el&&+el.getAttribute('data-v')!==k){el.remove();pcs[i]=null;}
+        if(v&&!pcs[i]){pcs[i]=mk(v,inc&&inc[i],i);if(el&&!calm){pcs[i].classList.remove('nt');pcs[i].classList.add('flip');const q=pcs[i];setTimeout(()=>q.classList.remove('flip'),380);}}
+        if(!v&&pcs[i]){pcs[i].remove();pcs[i]=null;}
+      }
+      pcsG.querySelectorAll('.pc').forEach(e=>e.classList.remove('sel','win','lift','cap'));
+    },
+    el(i){return pcs[i];},
+    cls(i,c,on){if(HLC[c])hl[i].classList.toggle(c,!!on);if(!HLC[c]||c==='dst'||c==='pick')ov[i].classList.toggle(c,!!on);},
+    clearCls(){ov.forEach(o=>{['pcm','dst','pick'].forEach(c=>o.classList.remove(c));});hl.forEach(o=>{Object.keys(HLC).forEach(c=>o.classList.remove(c));});dtsG.innerHTML='';},
+    dots(list,caps){
+      dtsG.innerHTML=list.map(i=>{const p=cxy(i);return '<circle class="dt'+(caps&&caps[i]?' cp':'')+'" cx="'+p.x+'" cy="'+p.y+'" r="'+(caps&&caps[i]?17:12)+'"/>';}).join('');
+    },
+    selPiece(i){pcsG.querySelectorAll('.pc.sel').forEach(e=>e.classList.remove('sel'));if(i!=null&&pcs[i])pcs[i].classList.add('sel');},
+    winPiece(i){if(pcs[i])pcs[i].classList.add('win');},
+    ann(html){annG.innerHTML=html;},
+    /* nelle varianti con cattura d'angolo, le quattro case d'angolo portano un segno dorato */
+    rules(id){
+      const Rr=RS[id]||RS.seneca; let s='';
+      if(Rr.corner)CORNERS.forEach(i=>{const p=cxy(i);s+='<path d="M'+p.x+' '+(p.y-30)+'L'+(p.x+30)+' '+p.y+'L'+p.x+' '+(p.y+30)+'L'+(p.x-30)+' '+p.y+'Z" fill="none" stroke="'+GOLD+'" stroke-opacity=".8" stroke-width="3.4"/><circle cx="'+p.x+'" cy="'+p.y+'" r="6" fill="'+GOLD+'" fill-opacity=".8"/>';});
+      rulG.innerHTML=s;
+    },
+    coords(on){svg.querySelector('.crd').style.display=on?'':'none';},
+    /* anima una mossa {k,f,t,caps,rm}; ok() verifica che la partita non sia stata azzerata */
+    async animate(fx,ok,snd){
+      if(fx.k==='p'){
+        const el=mk(fx.pc,false,fx.t); el.classList.remove('nt'); if(pcs[fx.t])pcs[fx.t].remove(); pcs[fx.t]=el;
+        if(!calm){el.classList.add('drop');setTimeout(()=>el.classList.remove('drop'),380);}
+        if(snd)snd('place',fx); await wait(calm?20:360); return;
+      }
+      if(fx.k==='r'){
+        fx.rm.forEach(c=>{const e=pcs[c.i];if(e){if(calm)e.remove();else e.classList.add('cap');}});
+        if(snd)snd('capture',fx);
+        await wait(calm?20:430); if(!ok())return;
+        fx.rm.forEach(c=>{if(pcs[c.i]){pcs[c.i].remove();pcs[c.i]=null;}}); return;
+      }
+      const el=pcs[fx.f]; if(!el)return;
+      pcsG.appendChild(el); el.classList.remove('nt','sel');
+      if(!calm)el.classList.add('lift');
+      place(el,fx.t); pcs[fx.f]=null; if(pcs[fx.t])pcs[fx.t].remove(); pcs[fx.t]=el;
+      await wait(calm?20:290); if(!ok())return;
+      el.classList.remove('lift'); if(!calm){el.classList.add('pop');setTimeout(()=>el.classList.remove('pop'),340);}
+      if(snd)snd('land',fx);
+      const gone=(fx.caps||[]).concat(fx.rm||[]);
+      if(fx.caps&&fx.caps.length&&snd)snd('capture',fx);
+      else if(fx.inc&&fx.inc.length&&snd)snd('trap',fx);
+      if(gone.length){
+        if(fx.rm&&fx.rm.length&&snd&&!(fx.caps&&fx.caps.length))snd('capture',fx);
+        gone.forEach(c=>{const e=pcs[c.i];if(e){if(calm){e.remove();}else e.classList.add('cap');}});
+        await wait(calm?20:430); if(!ok())return;
+        gone.forEach(c=>{if(pcs[c.i]){pcs[c.i].remove();pcs[c.i]=null;}});
+      }
+    }
+  };
+  return B;
+}
+
+/* ===== gioco ===== */
+const svg=$('#board');
+const cfg={coord:true,dots:true};
+const bd=Board(svg);
+let rid='seneca', st, gen=0, busy=false, selected=null, note='', cpuOn=true, level=2, humanSide=0, hist=[], drawAsk=0, drawTimer=0, animFlag=false, hintMv=null;
+const isCpu=p=>cpuOn&&p!==humanSide;
+const ruleName=id=>({seneca:_('Seneca: blocco e rimozione','Seneca: trap and removal'),pisone:_('Pisone: cattura immediata','Piso: immediate capture'),dux:_('Dux: movimento libero','Dux: free movement')}[id]);
+const ruleDesc=id=>({
+ seneca:_('Ricostruzione di Schädler (Locus Ludi). Prima si piazzano a turno 16 pedine per parte; poi ci si muove di una casa in orizzontale o in verticale, o si salta una o più pedine amiche. Una pedina chiusa tra due nemici è bloccata («incitus»): chi l\'ha bloccata la toglie all\'inizio del suo turno seguente, se i due bloccanti sono ancora al loro posto; se uno dei due viene bloccato a sua volta, la pedina è liberata.','Schädler\'s reconstruction (Locus Ludi). First each side places 16 counters in turn; then pieces move one square orthogonally, or leap over one or more friendly counters. A counter sandwiched between two enemies is trapped (“incitus”): its captor removes it at the start of his next turn if the two trappers are still in place; if one of them is trapped in turn, the counter is freed.'),
+ pisone:_('Come Seneca, ma la pedina chiusa tra due nemici è tolta subito, senza stato intermedio.','As Seneca, but a counter sandwiched between two enemies is removed at once, with no intermediate state.'),
+ dux:_('Ricostruzione libera: schieramento su due file, con un dux per parte. Le pedine si muovono in orizzontale e verticale di quante case vogliono, senza saltare; si cattura per sandwich. Vince chi circonda il dux avversario.','A free reconstruction: two facing rows, with one dux per side. Pieces move horizontally and vertically any number of squares, without jumping; capture is by sandwiching. The winner is the player who surrounds the enemy dux.')
+}[id]);
+const alive=g=>()=>g===gen;
+function later(fn,ms){const g=gen;setTimeout(()=>{if(g===gen)fn();},ms);}
+function pushLog(ev){
+  const ol=$('#log');
+  ev.forEach(e=>{
+    const li=document.createElement('li');
+    li.innerHTML='<span class="dot '+(e.p==null?'n':'p'+e.p)+'"></span><span></span>';
+    li.lastChild.textContent=(e.n?e.n+'. ':'')+e.msg; if(e.p==null)li.className='sys';
+    ol.insertBefore(li,ol.firstChild);
+  });
+  while(ol.children.length>140)ol.removeChild(ol.lastChild);
+}
+const pieceName=v=>v>2?_('Dux','Dux'):_('Pedina','Counter');
+function render(){
+  if(!animFlag)bd.sync(st.b,st.inc);
+  const human=(st.phase==='move'||st.phase==='place'||st.phase==='pick')&&!busy&&!isCpu(st.turn);
+  bd.clearCls();
+  if(!animFlag){
+    if(st.last&&st.last.k!=='r'){if(st.last.f>=0)bd.cls(st.last.f,'last',true);bd.cls(st.last.t,'last',true);}
+  }
+  const froms={};st.moves.forEach(m=>{if(m.k==='m')froms[m.f]=1;});
+  if(human&&!animFlag){
+    if(st.phase==='place'){st.moves.forEach(m=>{bd.cls(m.t,'dst',true);});if(hintMv)bd.cls(hintMv.t,'hint',true);}
+    else if(st.phase==='pick'){st.moves.forEach(m=>{bd.cls(m.rm,'pick',true);bd.cls(m.rm,'hint',true);});}
+    else{
+      Object.keys(froms).forEach(f=>bd.cls(+f,'pcm',true));
+      if(selected!=null){
+        bd.cls(selected,'sel',true);bd.selPiece(selected);
+        const ds=st.moves.filter(m=>m.f===selected),caps={};ds.forEach(m=>{bd.cls(m.t,'dst',true);if(m.n)caps[m.t]=1;});
+        if(cfg.dots)bd.dots(ds.map(m=>m.t),caps);
+      } else bd.selPiece(null);
+      if(hintMv){bd.cls(hintMv.f,'hint',true);bd.cls(hintMv.t,'hint',true);}
+    }
+  } else bd.selPiece(null);
+  bd.ov.forEach((o,i)=>{
+    let can=false,lab='';
+    if(human){
+      if(st.phase==='place'){can=!st.b[i];lab=_('Piazza in ','Place on ')+sq(i);}
+      else if(st.phase==='pick'){can=st.moves.some(m=>m.rm===i);lab=_('Togli la pedina in ','Remove the counter on ')+sq(i);}
+      else{const dst=selected!=null&&st.moves.some(m=>m.f===selected&&m.t===i);can=froms[i]||dst;lab=dst?_('Muovi in ','Move to ')+sq(i):pieceName(st.b[i])+_(' in ',' on ')+sq(i)+(selected===i?_(', selezionata',', selected'):'');}
+    }
+    if(can){o.setAttribute('tabindex','0');o.setAttribute('role','button');o.setAttribute('aria-label',lab);}
+    else{o.removeAttribute('tabindex');o.removeAttribute('role');o.removeAttribute('aria-label');}
+  });
+  panels();
+}
+function panels(){
+  const R=RS[st.rid];
+  for(let p=0;p<2;p++){
+    const on=pieceCount(st,p), bl=countInc(st,p), lost=st.caps[1-p], left=R.place?R.n-st.placed[p]:0;
+    const el=$('#pc'+p);
+    el.className='pcard'+(st.turn===p&&st.phase!=='over'?' active':'')+(st.phase==='over'&&st.winner===p?' win':'');
+    let meta=_(on+' pedine in gioco','Counters on the board: '+on);
+    if(left>0)meta+=_(' · da piazzare: '+left,' · still to place: '+left);
+    if(bl)meta+=_(' · bloccate: '+bl,' · trapped: '+bl);
+    meta+=_(' · perse: '+lost,' · lost: '+lost);
+    el.innerHTML='<span class="sw p'+p+'"></span><div class="pname">'+NAMES[p]+'<span class="tag">'+(cpuOn?(p===humanSide?_('giocatore','player'):_('computer','computer')):_('giocatore','player'))+'</span></div>'
+      +'<div class="pbar" aria-hidden="true"><i style="width:'+((on+left)/R.n*100)+'%"></i></div>'
+      +'<div class="meta">'+meta+'</div>';
+  }
+  const over=st.phase==='over';
+  $('#againBtn').hidden=!over;
+  const human=!over&&!busy&&!isCpu(st.turn);
+  const hb=$('#hintBtn'); hb.hidden=over; hb.disabled=!human;
+  const ub=$('#undoBtn'); ub.hidden=over; ub.disabled=busy||!canUndo();
+  const db=$('#drawBtn'); db.hidden=over; db.disabled=!human||st.phase==='place'; db.textContent=drawAsk?_('Conferma la patta','Confirm the draw'):_('Proponi patta','Offer a draw');
+  $('#status').innerHTML=statusHTML();
+}
+const OVERS=()=>({dux:_('Il dux è stato circondato.','The dux was surrounded.'),material:_('Una parte è rimasta con una sola pedina.','One side was left with a single counter.'),nomove:_('Chi era di turno non poteva muovere.','The player to move had no legal move.'),limit:_('Sessanta mosse senza catture: si contano le pedine.','Sixty moves without a capture: the counters are counted.'),repeat:_('La posizione si è ripetuta tre volte.','The position repeated three times.'),agreed:_('Patta per accordo.','Drawn by agreement.'),cap:_('Raggiunto il limite di mosse.','The move limit was reached.')});
+function statusHTML(){
+  const p=st.turn, N_='<b>'+NAMES[p]+'</b>';
+  if(st.phase==='over'){
+    const why=OVERS()[st.over]||'';
+    if(st.winner==='draw')return '<b>'+_('Partita patta.','The game is drawn.')+'</b> '+why;
+    return '<b>'+_('Vincono i ','')+NAMES[st.winner]+_('',' win')+'.</b> '+why+(RS[st.rid].dux?'':_(' Pedine catturate: '+st.caps[st.winner]+' contro '+st.caps[1-st.winner]+'.',' Counters captured: '+st.caps[st.winner]+' to '+st.caps[1-st.winner]+'.'));
+  }
+  if(note)return note;
+  if(animFlag)return '';
+  if(isCpu(p))return _('Il computer ('+NAMES[p]+') pensa…','The computer ('+NAMES[p]+') is thinking…');
+  const R=RS[st.rid];
+  let t=_('Tocca ai ','Turn: ')+N_+'. ';
+  if(st.phase==='place')return t+_('Piazza una pedina su una casa libera (ne restano '+(R.n-st.placed[p])+').','Place a counter on an empty square ('+(R.n-st.placed[p])+' left).');
+  if(st.phase==='pick')return t+_('Più pedine nemiche sono bloccate: tocca quella da togliere.','Several enemy counters are trapped: tap the one to remove.');
+  if(selected!=null){const ds=st.moves.filter(m=>m.f===selected);return t+pieceName(st.b[selected])+' '+sq(selected)+': '+_(ds.length+' mosse possibili.',ds.length+' possible moves.')+(ds.some(m=>m.n)?_(' I punti rossi indicano un blocco o una cattura.',' Red dots mark a trap or capture.'):'');}
+  return t+_('Tocca una tua pedina, poi la casa di arrivo.','Tap one of your counters, then the destination.');
+}
+
+/* flusso */
+function next(){
+  note=''; selected=null; hintMv=null; render();
+  if(st.phase==='over')return;
+  if(isCpu(st.turn))later(cpuMove,250);
+}
+function cpuMove(){
+  if(st.phase==='over'||busy)return;
+  const i=cpuChoose(st,level,Math.random), mv=st.moves[i];
+  if(mv.k==='m'){selected=mv.f;}
+  else if(mv.k==='p'){hintMv=null;}
+  render();
+  later(()=>play(mv),calm?80:(mv.k==='p'?260:520));
+}
+async function play(mv){
+  if(!mv||st.phase==='over'||busy)return;
+  busy=true; selected=null; hintMv=null; clearTimeout(drawTimer); drawAsk=0; const g=gen;
+  hist.push(cloneState(st,true));
+  const ev=applyMove(st,mv); pushLog(ev);
+  animFlag=true; bd.clearCls(); bd.sync(hist[hist.length-1].b,hist[hist.length-1].inc); render();
+  await bd.animate(st.fx,alive(g),(k,fx)=>{if(k==='land')AU.move();else if(k==='place')AU.place();else if(k==='trap')AU.trap();else if(k==='capture')AU.capture(fx.caps.length+fx.rm.length);});
+  if(g!==gen)return;
+  animFlag=false; busy=false;
+  if(st.phase==='over'){
+    render();
+    if(st.winner==='draw')AU.draw(); else if(cpuOn&&st.winner!==humanSide)AU.lose(); else AU.win();
+    return;
+  }
+  next();
+}
+function activate(i){
+  if(busy||st.phase==='over'||isCpu(st.turn))return;
+  if(st.phase==='place'){const m=st.moves.find(x=>x.t===i);if(m){AU.click();note='';play(m);}return;}
+  if(st.phase==='pick'){const m=st.moves.find(x=>x.rm===i);if(m){AU.click();note='';play(m);}return;}
+  const dst=selected!=null&&st.moves.find(m=>m.f===selected&&m.t===i);
+  if(dst){AU.click();note='';play(dst);return;}
+  if(st.moves.some(m=>m.f===i)){AU.click();note='';selected=selected===i?null:i;render();return;}
+  if(selected!=null){selected=null;render();}
+}
+svg.addEventListener('click',e=>{const o=e.target.closest&&e.target.closest('.ov');if(o)activate(+o.dataset.i);});
+svg.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList&&e.target.classList.contains('ov')){e.preventDefault();activate(+e.target.dataset.i);}});
+$('#hintBtn').addEventListener('click',()=>{
+  if(busy||st.phase==='over'||isCpu(st.turn))return;
+  AU.hint(); const r=rank(st,3,{d:st.phase==='place'?2:3,ms:900,nodes:200000}); let b=r[0]; r.forEach(x=>{if(x.v>b.v)b=x;});
+  const m=st.moves[b.i]; hintMv=m; note='';
+  if(m.k==='m')selected=m.f;
+  render();
+  const msg=m.k==='p'?_('Suggerimento: piazza in <b>','Hint: place on <b>')+sq(m.t)+'</b>.':m.k==='r'?_('Suggerimento: togli <b>','Hint: remove <b>')+sq(m.rm)+'</b>.':_('Suggerimento: <b>','Hint: <b>')+sq(m.f)+(m.leap?' × ':' → ')+sq(m.t)+'</b>.'+(m.n?_(' Blocca o cattura.',' Traps or captures.'):'');
+  $('#status').innerHTML=msg;
+});
+function canUndo(){return hist.some(s=>cpuOn?s.turn===humanSide:true);}
+$('#undoBtn').addEventListener('click',()=>{
+  if(busy||!canUndo())return;
+  let s=null; while(hist.length){const x=hist.pop(); if(!cpuOn||x.turn===humanSide){s=x;break;}}
+  if(!s)return; gen++; st=s; animFlag=false; busy=false; clearTimeout(drawTimer); drawAsk=0;
+  pushLog([{p:null,msg:_('Mossa annullata.','Move taken back.')}]); AU.click();
+  note=''; selected=null; hintMv=null; render(); if(isCpu(st.turn))later(cpuMove,250);
+});
+/* patta per accordo */
+function cpuAcceptsDraw(){
+  const me=1-humanSide;return evalSide(st,me)<-80;
+}
+$('#drawBtn').addEventListener('click',()=>{
+  if(busy||st.phase==='over'||st.phase==='place'||isCpu(st.turn))return;
+  if(!cpuOn){
+    if(!drawAsk){drawAsk=1;AU.click();note='';render();drawTimer=setTimeout(()=>{drawAsk=0;if(st)render();},5000);return;}
+    clearTimeout(drawTimer);drawAsk=0;endDraw();return;
+  }
+  AU.click();
+  if(cpuAcceptsDraw())endDraw();
+  else{pushLog([{p:null,msg:_('Il computer rifiuta la patta.','The computer declines the draw.')}]);note=_('Il computer rifiuta la patta: ritiene la sua posizione migliore.','The computer declines the draw: it considers its position better.');render();setTimeout(()=>{if(note){note='';render();}},3500);}
+});
+function endDraw(){
+  st.phase='over';st.winner='draw';st.over='agreed';st.moves=[];
+  pushLog([{p:null,msg:_('Patta per accordo.','Drawn by agreement.')}]); render(); AU.draw();
+}
+
+/* nuova partita */
+function startGame(){
+  gen++; busy=false; selected=null; note=''; animFlag=false; hintMv=null; hist=[]; clearTimeout(drawTimer); drawAsk=0;
+  const f=$('#opts');
+  cpuOn=f.opp.value==='cpu'; level=+f.lvl.value;
+  humanSide=f.side.value==='r'?(Math.random()<.5?0:1):+f.side.value;
+  rid=f.rset.value; st=newState({rules:rid}); bd.rules(rid);
+  bd.coords(cfg.coord);
+  $('#log').innerHTML='';
+  const first=RS[rid].place?_('Si piazzano le pedine, a turno, cominciando dai Bianchi.','Counters are placed in turn, the Whites first.'):_('Muovono per primi i Bianchi.','The Whites move first.');
+  pushLog([{p:null,msg:cpuOn?_('Nuova partita ('+ruleName(rid)+'). Giochi con i '+NAMES[humanSide]+'. '+first,'New game ('+ruleName(rid)+'). You play the '+NAMES[humanSide]+'. '+first):_('Nuova partita a due giocatori ('+ruleName(rid)+'). '+first,'New two-player game ('+ruleName(rid)+'). '+first)}]);
+  bd.sync(st.b,st.inc);
+  render(); next();
+}
+const dynLang=()=>{NAMES[0]=_('Bianchi','Whites');NAMES[1]=_('Neri','Blacks');$('#hintBtn').textContent=_('Suggerimento','Hint');$('#undoBtn').textContent=_('Annulla','Undo');svg.setAttribute('aria-label',_('Tavola del ludus latrunculorum','Ludus latrunculorum board'));const rd=$('#rdesc');if(rd){const cur=document.querySelector('#opts input[name=rset]:checked');rd.textContent=ruleDesc(cur?cur.value:'seneca');}$('#rulesDoc').innerHTML=rulesDocHTML();if(st)render();};
+langHooks.unshift(dynLang);
+$('#newBtn').addEventListener('click',startGame);
+$('#againBtn').addEventListener('click',startGame);
+$('#opts').addEventListener('submit',e=>e.preventDefault());
+$('#opts').addEventListener('change',e=>{
+  const n=e.target.name;
+  if(n==='rset'){$('#rdesc').textContent=ruleDesc(e.target.value);}
+  if(n==='opp'){$('#fsLevel').classList.toggle('off',e.target.value==='two');$('#fsSide').classList.toggle('off',e.target.value==='two');}
+});
+$('#optCoord').addEventListener('change',e=>{cfg.coord=e.target.checked;bd.coords(cfg.coord);});
+$('#optDots').addEventListener('change',e=>{cfg.dots=e.target.checked;render();});
+
+/* ===== Audio ===== */
+const AU=(function(){
+  let ctx=null,master,sfxG,musG,verb,noiseBuf;
+  const S={sfx:true,mus:false};
+  try{const v=localStorage.getItem('latrunculi-audio'); if(v){const o=JSON.parse(v); S.sfx=o.sfx!==false; S.mus=false;}}catch(e){}
+  const save=()=>{try{localStorage.setItem('latrunculi-audio',JSON.stringify(S));}catch(e){}};
+  function init(){
+    if(ctx)return true;
+    const AC=window.AudioContext||window.webkitAudioContext; if(!AC)return false;
+    try{ctx=new AC();}catch(e){return false;}
+    master=ctx.createGain(); master.gain.value=.9; master.connect(ctx.destination);
+    sfxG=ctx.createGain(); sfxG.gain.value=.6; sfxG.connect(master);
+    musG=ctx.createGain(); musG.gain.value=0; musG.connect(master);
+    const len=Math.floor(ctx.sampleRate*2.4), ir=ctx.createBuffer(2,len,ctx.sampleRate);
+    for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6);}
+    verb=ctx.createConvolver(); verb.buffer=ir; const vg=ctx.createGain(); vg.gain.value=.55; verb.connect(vg); vg.connect(musG);
+    noiseBuf=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate); const nd=noiseBuf.getChannelData(0); for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
+    return true;
+  }
+  const ok=()=>S.sfx&&ctx&&ctx.state==='running';
+  function tone(f,t,d,o){
+    o=o||{}; const os=ctx.createOscillator(), e=ctx.createGain();
+    os.type=o.type||'sine'; os.frequency.setValueAtTime(f,t); if(o.to)os.frequency.exponentialRampToValueAtTime(o.to,t+d);
+    e.gain.setValueAtTime(.0001,t); e.gain.exponentialRampToValueAtTime(o.g||.3,t+.008); e.gain.exponentialRampToValueAtTime(.0001,t+d);
+    os.connect(e); e.connect(sfxG); os.start(t); os.stop(t+d+.03);
+  }
+  function noise(t,d,f,g,q,type){
+    const s=ctx.createBufferSource(); s.buffer=noiseBuf; s.loop=true;
+    const bp=ctx.createBiquadFilter(); bp.type=type||'bandpass'; bp.frequency.value=f; bp.Q.value=q||1;
+    const e=ctx.createGain(); e.gain.setValueAtTime(g,t); e.gain.exponentialRampToValueAtTime(.0001,t+d);
+    s.connect(bp); bp.connect(e); e.connect(sfxG); s.start(t,Math.random()*.5); s.stop(t+d+.03);
+  }
+  const now=()=>ctx.currentTime+.01;
+  function horn(f,t,d,g){
+    const o=ctx.createOscillator(),o2=ctx.createOscillator(),e=ctx.createGain(),lp=ctx.createBiquadFilter();
+    o.type='sawtooth';o.frequency.setValueAtTime(f*.985,t);o.frequency.exponentialRampToValueAtTime(f,t+.12);o2.type='square';o2.frequency.value=f*2.003;
+    lp.type='lowpass';lp.frequency.setValueAtTime(500,t);lp.frequency.exponentialRampToValueAtTime(1500,t+.25);lp.Q.value=2;
+    e.gain.setValueAtTime(.0001,t);e.gain.exponentialRampToValueAtTime(g,t+.09);e.gain.setValueAtTime(g,t+d*.6);e.gain.exponentialRampToValueAtTime(.0001,t+d);
+    const m=ctx.createGain();m.gain.value=.35;o2.connect(m);m.connect(lp);o.connect(lp);lp.connect(e);e.connect(sfxG);o.start(t);o2.start(t);o.stop(t+d+.05);o2.stop(t+d+.05);
+  }
+  function drum(t,f,g,d){tone(f*1.7,t,.05,{to:f,g:g*.6});tone(f,t,d||.3,{to:f*.5,g:g});noise(t,.06,900,g*.5,.8,'lowpass');}
+  const fx={
+    /* vetro su marmo: tic secco e breve */
+    move(){const t=now();tone(1900,t,.05,{type:'triangle',to:1300,g:.12});noise(t,.03,3800,.22,2.2);tone(210,t,.09,{to:140,g:.14});},
+    place(){const t=now();tone(1500,t,.06,{type:'triangle',to:1000,g:.14});noise(t,.035,3200,.25,2);tone(170,t,.12,{to:110,g:.2});tone(2600,t+.02,.1,{g:.03});},
+    /* pedina rovesciata: colpo piatto e tintinnio */
+    trap(){const t=now();noise(t,.05,2400,.3,1.5);tone(320,t,.1,{type:'triangle',to:200,g:.16});tone(2300,t+.05,.18,{g:.05});tone(3100,t+.08,.12,{g:.035});},
+    /* pedine di vetro che cadono sul marmo */
+    capture(n){const t=now();for(let i=0;i<4;i++){const d=i*.06+Math.random()*.02;tone(1400+i*430,t+d,.07,{type:'triangle',to:900,g:.1});noise(t+d,.03,3500,.2,2);}tone(130,t,.25,{to:70,g:.2});if((n||1)>1)tone(2100,t+.3,.15,{g:.05});},
+    /* tibia: nota nasale */
+    alert(){const t=now();horn(293,t,.45,.07);horn(440,t+.25,.5,.065);},
+    hint(){const t=now();tone(587,t,.5,{g:.09});tone(880,t+.1,.6,{g:.08});},
+    /* tuba: fanfara su re, la, re */
+    win(){const t=now();[0,7,12,16,19].forEach((n,i)=>horn(147*Math.pow(2,n/12),t+i*.2,i<4?.5:1.8,.1));drum(t,80,.5,.5);drum(t+.8,80,.5,.5);drum(t+1.6,70,.55,.8);},
+    lose(){const t=now();[0,-2,-5,-7].forEach((n,i)=>horn(196*Math.pow(2,n/12),t+i*.35,.8,.08));drum(t+.2,65,.45,.6);},
+    draw(){const t=now();horn(196,t,.7,.07);horn(147,t+.5,.9,.06);},
+    click(){const t=now();tone(620,t,.04,{type:'triangle',g:.05});}
+  };
+  const api={S,
+    unlock(){if(!init())return; if(ctx.state==='suspended')ctx.resume().then(()=>{if(S.mus)Music.start();}); else if(S.mus)Music.start();},
+    setSfx(v){S.sfx=v;save();if(v)api.unlock();},
+    setMus(v){S.mus=v;save();if(v){if(init()){ctx.resume();Music.start();}}else Music.stop();},
+    ctx:()=>ctx,mus:()=>musG,verb:()=>verb,noise:()=>noiseBuf,init};
+  Object.keys(fx).forEach(k=>{api[k]=function(){if(ok())try{fx[k].apply(null,arguments);}catch(e){}};});
+  return api;
+})();
+
+/* colonna sonora ipotetica della storia, d'ispirazione romana antica. Non esistono registrazioni né notazioni complete di musica romana:
+   è una ricostruzione immaginaria, con gli strumenti attestati (tibiae, lira/cithara, tympanum, cymbala, sistro, hydraulis) e un modo di re
+   di tipo dorico, su un bordone di re e la. Quattro tempi a 80 bpm, cicli di otto battute: Re | Re | Do | Do | La | La | Re | Re. */
+const Proc=(function(){
+  let on=false,timer=null,nextT=0,beat=0,bar=0;
+  const BPM=80,Q=60/BPM,E=Q/2,D4=293.66;
+  const fr=n=>D4*Math.pow(2,n/12);
+  const out=(node,send)=>{const ctx=AU.ctx();node.connect(AU.mus());if(send){const w=ctx.createGain();w.gain.value=send;node.connect(w);w.connect(AU.verb());}};
+  /* tibia: ancia doppia, timbro nasale, vibrato lieve, un soffio d'aria all'attacco */
+  function tibia(f,t,d,g){
+    const ctx=AU.ctx(),o=ctx.createOscillator(),o2=ctx.createOscillator(),bp=ctx.createBiquadFilter(),bp2=ctx.createBiquadFilter(),e=ctx.createGain(),vib=ctx.createOscillator(),vg=ctx.createGain(),m=ctx.createGain();
+    o.type='sawtooth';o2.type='square';o.frequency.value=f;o2.frequency.value=f*1.004;
+    vib.frequency.value=5.2;vg.gain.value=f*.007;vib.connect(vg);vg.connect(o.frequency);vg.connect(o2.frequency);
+    bp.type='bandpass';bp.frequency.value=Math.min(2600,f*3.2);bp.Q.value=3.2;bp2.type='peaking';bp2.frequency.value=1250;bp2.gain.value=6;bp2.Q.value=1.4;
+    m.gain.value=.55;o2.connect(m);o.connect(bp);m.connect(bp);bp.connect(bp2);
+    e.gain.setValueAtTime(.0001,t);e.gain.exponentialRampToValueAtTime(g,t+.035);e.gain.setValueAtTime(g,t+Math.max(.05,d*.7));e.gain.exponentialRampToValueAtTime(.0001,t+d);
+    bp2.connect(e);out(e,.35);o.start(t);o2.start(t);vib.start(t);[o,o2,vib].forEach(x=>x.stop(t+d+.1));
+    const s=ctx.createBufferSource();s.buffer=AU.noise();s.loop=true;const hp=ctx.createBiquadFilter();hp.type='bandpass';hp.frequency.value=3000;hp.Q.value=1;const e2=ctx.createGain();
+    e2.gain.setValueAtTime(.02*g/.1,t);e2.gain.exponentialRampToValueAtTime(.0001,t+.08);s.connect(hp);hp.connect(e2);out(e2,.2);s.start(t,Math.random()*.4);s.stop(t+.1);
+  }
+  /* seconda tibia: bordone in tono con la prima, un'ottava sotto, timbro più cupo */
+  function drone(f,t,d,g){
+    const ctx=AU.ctx(),o=ctx.createOscillator(),o2=ctx.createOscillator(),lp=ctx.createBiquadFilter(),e=ctx.createGain();
+    o.type='sawtooth';o2.type='square';o.frequency.value=f;o2.frequency.value=f*1.003;
+    lp.type='lowpass';lp.frequency.value=700;lp.Q.value=2.2;
+    const m=ctx.createGain();m.gain.value=.4;o2.connect(m);m.connect(lp);o.connect(lp);
+    e.gain.setValueAtTime(.0001,t);e.gain.exponentialRampToValueAtTime(g,t+.5);e.gain.setValueAtTime(g,t+d-.8);e.gain.exponentialRampToValueAtTime(.0001,t+d);
+    lp.connect(e);out(e,.3);o.start(t);o2.start(t);o.stop(t+d+.1);o2.stop(t+d+.1);
+  }
+  /* hydraulis: organo ad acqua, suono brillante e continuo; accordo aperto su re */
+  function hydraulis(f,t,d,g){
+    const ctx=AU.ctx(),e=ctx.createGain(),lp=ctx.createBiquadFilter();
+    lp.type='lowpass';lp.frequency.value=2100;lp.Q.value=.8;
+    [1,2,3,4].forEach((h,i)=>{const o=ctx.createOscillator(),gg=ctx.createGain();o.type=i?'sine':'sawtooth';o.frequency.value=f*h*(1+(i%2?.0012:-.0009));gg.gain.value=[.5,.3,.2,.12][i];o.connect(gg);gg.connect(lp);o.start(t);o.stop(t+d+.1);});
+    e.gain.setValueAtTime(.0001,t);e.gain.exponentialRampToValueAtTime(g,t+.9);e.gain.setValueAtTime(g,t+d-1.2);e.gain.exponentialRampToValueAtTime(.0001,t+d);
+    lp.connect(e);out(e,.5);
+  }
+  /* lira (cithara): corda pizzicata */
+  function pluck(f,t,g){
+    const ctx=AU.ctx(),o=ctx.createOscillator(),o2=ctx.createOscillator(),lp=ctx.createBiquadFilter(),e=ctx.createGain();
+    o.type='triangle';o.frequency.value=f;o2.type='sawtooth';o2.frequency.value=f*2.002;
+    lp.type='lowpass';lp.frequency.setValueAtTime(3200,t);lp.frequency.exponentialRampToValueAtTime(700,t+.45);lp.Q.value=1.2;
+    e.gain.setValueAtTime(.0001,t);e.gain.exponentialRampToValueAtTime(g,t+.004);e.gain.exponentialRampToValueAtTime(.0001,t+.9);
+    const m=ctx.createGain();m.gain.value=.22;o2.connect(m);m.connect(lp);o.connect(lp);lp.connect(e);out(e,.45);o.start(t);o2.start(t);o.stop(t+.95);o2.stop(t+.95);
+  }
+  /* tympanum: tamburo a cornice, colpo sordo */
+  function tympanum(t,g,f0){
+    const ctx=AU.ctx(),o=ctx.createOscillator(),e=ctx.createGain();f0=f0||95;
+    o.frequency.setValueAtTime(f0*1.5,t);o.frequency.exponentialRampToValueAtTime(f0*.7,t+.22);
+    e.gain.setValueAtTime(.0001,t);e.gain.exponentialRampToValueAtTime(.7*g,t+.006);e.gain.exponentialRampToValueAtTime(.0001,t+.5);
+    o.connect(e);out(e,.25);o.start(t);o.stop(t+.55);
+    const s=ctx.createBufferSource();s.buffer=AU.noise();s.loop=true;const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=900;const e2=ctx.createGain();
+    e2.gain.setValueAtTime(.18*g,t);e2.gain.exponentialRampToValueAtTime(.0001,t+.08);s.connect(lp);lp.connect(e2);out(e2,.2);s.start(t,Math.random()*.4);s.stop(t+.1);
+  }
+  /* scabellum / battito di mani: colpo secco */
+  function clap(t,g){
+    const ctx=AU.ctx(),s=ctx.createBufferSource();s.buffer=AU.noise();s.loop=true;const bp=ctx.createBiquadFilter();bp.type='bandpass';bp.frequency.value=1700;bp.Q.value=.9;const e=ctx.createGain();
+    e.gain.setValueAtTime(.2*g,t);e.gain.exponentialRampToValueAtTime(.0001,t+.07);s.connect(bp);bp.connect(e);out(e,.3);s.start(t,Math.random()*.4);s.stop(t+.09);
+  }
+  /* cymbala: piccoli piatti di bronzo, risonanza metallica */
+  function cymbala(t,g){
+    const ctx=AU.ctx(),e=ctx.createGain();
+    [2540,3730,5120,6900].forEach((f,i)=>{const o=ctx.createOscillator(),gg=ctx.createGain();o.type='square';o.frequency.value=f*(1+i*.0013);gg.gain.value=.18/(i+1);o.connect(gg);gg.connect(e);o.start(t);o.stop(t+.9);});
+    const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=2200;
+    e.gain.setValueAtTime(.0001,t);e.gain.exponentialRampToValueAtTime(.06*g,t+.004);e.gain.exponentialRampToValueAtTime(.0001,t+.8);e.connect(hp);out(hp,.5);
+  }
+  /* sistro: sonaglio, crome leggere */
+  function sistrum(t,g){
+    const ctx=AU.ctx(),s=ctx.createBufferSource();s.buffer=AU.noise();s.loop=true;const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=6500;const e=ctx.createGain();
+    e.gain.setValueAtTime(.001,t);e.gain.exponentialRampToValueAtTime(.03*g,t+.006);e.gain.exponentialRampToValueAtTime(.0001,t+.06);s.connect(hp);hp.connect(e);out(e,.1);s.start(t,Math.random()*.4);s.stop(t+.08);
+  }
+  const ROOT=[0,0,-2,-2,-5,-5,0,0];                 /* re, re, do, do, la, la, re, re (semitoni da re4) */
+  /* melodia della tibia: [battuta, tempo, semitoni da re4, durata in tempi] */
+  const THEME=[
+    [0,0,7,1.5],[0,1.5,5,.5],[0,2,3,1],[0,3,2,1],
+    [1,0,0,2],[1,2,2,1],[1,3,3,1],
+    [2,0,5,1.5],[2,1.5,3,.5],[2,2,2,1],[2,3,0,1],
+    [3,0,-2,2],[3,2,0,2],
+    [4,0,3,1],[4,1,5,1],[4,2,7,2],
+    [5,0,9,1.5],[5,1.5,7,.5],[5,2,5,2],
+    [6,0,3,1],[6,1,2,1],[6,2,0,1],[6,3,-2,1],
+    [7,0,0,4]
+  ];
+  function sched(t,b8,pos,cyc){
+    const full=cyc>0;
+    if(pos===0){
+      if(b8===0){hydraulis(fr(-24),t,Q*32,.075);drone(fr(-24),t,Q*32,.1);drone(fr(-17),t+Q*4,Q*28,.05);}
+      if(b8===0||b8===4)cymbala(t,1);
+    }
+    /* tympanum: colpo grave sul primo e sul terzo tempo, battito di mani sul secondo e sul quarto */
+    if(pos===0)tympanum(t,1);
+    if(pos===2){tympanum(t,.7,110);if(b8%2)tympanum(t+E,.5,95);}
+    if(pos===1||pos===3)clap(t,.8);
+    if(full||b8>=2){sistrum(t,1);sistrum(t+E,.7);}
+    /* lira: arpeggio sulla fondamentale e la quinta */
+    const r=ROOT[b8],pat=[0,7,12,7],n=pat[pos];
+    pluck(fr(r-12+n),t,.07);
+    if(full||b8>=1)pluck(fr(r-12+pat[(pos+2)%4]+12),t+E,.045);
+    /* tibia: il tema, con le note staccate dal secondo giro */
+    THEME.forEach(x=>{if(x[0]===b8&&x[1]>=pos&&x[1]<pos+1){const tt=t+(x[1]-pos)*Q,d=Math.max(.2,x[3]*Q*(full?.9:.97));
+      if(b8>=1||full)tibia(fr(x[2]),tt,d,.09);}});
+    if(b8===0&&!full&&pos===0)THEME.filter(x=>x[0]===0&&x[1]===0).forEach(x=>tibia(fr(x[2]),t,x[3]*Q,.07));
+  }
+  function tick(){
+    const ctx=AU.ctx();if(!ctx||!on)return;
+    while(nextT<ctx.currentTime+.9){sched(nextT,bar%8,beat,Math.floor(bar/8));nextT+=Q;beat=(beat+1)%4;if(beat===0)bar++;}
+  }
+  return {
+    start(){const ctx=AU.ctx();if(!ctx||on)return;on=true;nextT=ctx.currentTime+.25;beat=0;bar=0;
+      AU.mus().gain.cancelScheduledValues(ctx.currentTime);AU.mus().gain.setTargetAtTime(.85,ctx.currentTime,.8);timer=setInterval(tick,150);tick();},
+    stop(){const ctx=AU.ctx();if(!ctx||!on)return;on=false;clearInterval(timer);AU.mus().gain.cancelScheduledValues(ctx.currentTime);AU.mus().gain.setTargetAtTime(0,ctx.currentTime,.4);},
+    isOn:()=>on
+  };
+})();
+
+/* colonna sonora della storia: il brano «Vox Antiqua.mp3» (nella stessa cartella del file HTML);
+   se non si carica o non parte, ricade sulla musica romana generata dal browser (Proc) */
+const Music=(function(){
+  const SRC='Vox Antiqua.mp3';
+  let on=false,el=null,fb=false;
+  function fallback(){ if(!on||fb)return; fb=true; Proc.start(); }
+  function mk(){
+    try{
+      const a=new Audio(); a.loop=true; a.preload='auto'; a.volume=.7;
+      a.addEventListener('error',fallback);
+      a.src=encodeURI(SRC);
+      return a;
+    }catch(e){return null;}
+  }
+  return {
+    start(){
+      if(on)return; on=true; fb=false;
+      if(!el)el=mk();
+      if(!el){fallback();return;}
+      try{
+        const r=el.play();
+        if(r&&r.catch)r.catch(err=>{ if(!on)return; if(err&&err.name==='NotAllowedError')return; fallback(); });
+      }catch(e){fallback();}
+    },
+    stop(){
+      if(!on)return; on=false;
+      try{if(el)el.pause();}catch(e){}
+      Proc.stop(); fb=false;
+    },
+    isOn:()=>on
+  };
+})();
+$('#optSfx').checked=AU.S.sfx;
+$('#optSfx').addEventListener('change',e=>AU.setSfx(e.target.checked));
+['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,()=>AU.unlock(),{passive:true}));
+
+/* ===== Storia ===== */
+const STORY=[
+ {t:'Ludus Latrunculorum',b:'Il gioco dei soldati romani',art:'board',en:{t:'Ludus Latrunculorum',b:'The game of the Roman soldiers'}},
+ {k:'Prima di Roma: la petteia',b:'I giochi su tavola con pedine che si catturano chiudendole tra due nemici nascono in Grecia. Si chiamavano petteia, pessoi, psephoi, poleis, pente grammai. Nella «Repubblica» Platone paragona gli interlocutori a cattivi giocatori di petteia, messi con le spalle al muro. Polluce chiama la tavola «città» e le pedine «cani».',art:'glass',en:{k:'Before Rome: petteia',b:'Board games whose counters are captured by enclosing them between two enemies arose in Greece. They were called petteia, pessoi, psephoi, poleis, pente grammai. In the “Republic” Plato compares his opponents to bad petteia players, driven into a corner. Pollux calls the board a “city” and the counters “dogs”.'}},
+ {k:'Varrone',b:'La prima menzione latina è di Varrone, nel «De lingua Latina». Paragona la griglia della tavola alle tabelle delle declinazioni: un reticolo di righe che si incrociano, su cui le pedine passano da una casa all\'altra.',art:'scroll',en:{k:'Varro',b:'The first Latin mention is by Varro, in “De lingua Latina”. He compares the grid of the board to the tables of declensions: a lattice of crossing lines on which the counters pass from square to square.'}},
+ {k:'I «briganti»',b:'Latrunculi significa «briganti» o «soldatini»: latro era il mercenario, poi il ladrone. Gli autori chiamano le pedine anche milites e bellatores. Per i Romani era una battaglia in miniatura, e il gioco passava per il più «militare» tra quelli da tavola.',art:'helmet',en:{k:'The “brigands”',b:'Latrunculi means “brigands” or “little soldiers”: a latro was a mercenary, later a robber. The authors also call the counters milites and bellatores. For the Romans it was a battle in miniature, and the game counted as the most “military” of the table games.'}},
+ {k:'Ovidio e Marziale',b:'Ovidio, nell\'«Ars amatoria» e nei «Tristia», e Marziale, in un epigramma, descrivono la cattura: una pedina chiusa tra due pedine avversarie, il «nemico gemello», è perduta. Ovidio parla anche di una pedina isolata che un compagno può soccorrere.',art:'glass',en:{k:'Ovid and Martial',b:'Ovid, in the “Ars amatoria” and the “Tristia”, and Martial, in an epigram, describe the capture: a counter shut between two enemy counters, the “twin foe”, is lost. Ovid also speaks of an isolated counter that a companion can rescue.'}},
+ {k:'Il poema di Pisone',b:'Il «Laus Pisonis», poema del I secolo d.C., descrive una partita di Gneo Calpurnio Pisone: soldatini di vetro, catture di vario genere, pedine bloccate, un pubblico che segue la sfida. Mostra quanto il gioco fosse diffuso tra i nobili.',art:'laurel',en:{k:'Piso\'s poem',b:'The “Laus Pisonis”, a poem of the first century AD, describes a game played by Gnaeus Calpurnius Piso: glass soldiers, captures of various kinds, trapped counters, an audience following the contest. It shows how widespread the game was among the nobility.'}},
+ {k:'Seneca',b:'In una lettera Seneca ricorda che una pedina catturata poteva ancora essere liberata. Da qui la variante «Seneca» di questa tavola: la pedina chiusa tra due nemici è bloccata, ma non ancora persa.',art:'scroll',en:{k:'Seneca',b:'In a letter Seneca recalls that a captured counter could still be freed. This is the basis of the “Seneca” variant on this board: a counter shut between two enemies is trapped, but not yet lost.'}},
+ {k:'Vagi, ordinarii, incitus',b:'Isidoro di Siviglia conserva tre termini: vagi, le pedine messe sulla tavola all\'inizio; ordinarii, quelle che poi si muovono; incitus o alligatus, la pedina bloccata, che veniva rovesciata. Per questo si comincia con il piazzamento e le pedine bloccate si girano sul lato piatto.',art:'glass',en:{k:'Vagi, ordinarii, incitus',b:'Isidore of Seville preserves three terms: vagi, the counters placed on the board at the start; ordinarii, those that then move; incitus or alligatus, the trapped counter, which was turned over. This is why the game begins with placement and trapped counters are turned onto the flat side.'}},
+ {k:'Le tavole ritrovate',b:'Pedine di vetro, ceramica e osso sono state trovate in tutta l\'Europa romana, e tavole incise su pietra, tegole e tavolette. In Britannia ne esistono di 7×8, 8×8 e 9×10 case; a Vindolanda ne sono emerse sedici di misure diverse, una di 7×9 nel 2019. Non c\'era una misura standard.',art:'board',en:{k:'The boards that survive',b:'Counters of glass, pottery and bone have been found all over the Roman world, and boards scratched on stone, tiles and tablets. In Britain there are boards of 7×8, 8×8 and 9×10 squares; at Vindolanda sixteen of different sizes have come to light, one of 7×9 in 2019. There was no standard size.'}},
+ {k:'Il set di Stanway',b:'A Stanway, nell\'Essex, nel 1996 è stato trovato un set con una tavola e pedine. Parlett lo ritiene un gioco di latrunculi; Schädler pensa a un gioco celtico, come il fidchell o il gwyddbwyll. Il dubbio resta aperto.',art:'arch',en:{k:'The Stanway set',b:'At Stanway, in Essex, a board with counters was found in 1996. Parlett thinks it was a game of latrunculi; Schädler suggests a Celtic game such as fidchell or gwyddbwyll. The question remains open.'}},
+ {k:'Regole perdute',b:'Nessun regolamento antico è arrivato fino a noi: le regole si ricostruiscono dalle citazioni. Falkener (1908) propose una tavola di 12×12 case; Bell (1960) una di 8×8 con un dux per parte; Kowalski un dux che si vince circondando. Schädler (1994, 2001) lavora sulle fonti letterarie: piazzamento, passo singolo, salto, blocco.',art:'scroll',en:{k:'Lost rules',b:'No ancient rulebook has come down to us: the rules are reconstructed from quotations. Falkener (1908) proposed a board of 12×12 squares; Bell (1960) one of 8×8 with a dux for each side; Kowalski a dux won by surrounding him. Schädler (1994, 2001) works from the literary sources: placement, single step, leap, trapping.'}},
+ {k:'Il dux',b:'Alcune ricostruzioni aggiungono a ogni parte un dux, il comandante. In una versione si vince circondandolo; in un\'altra il dux è catturabile come le altre pedine. Gli antichi non lo nominano: è un\'ipotesi moderna, e la terza variante di questa tavola la mette alla prova.',art:'dux',en:{k:'The dux',b:'Some reconstructions give each side a dux, the commander. In one version he is won by surrounding him; in another he can be captured like any other counter. The ancient authors do not name him: it is a modern hypothesis, and the third variant of this board puts it to the test.'}},
+ {k:'Dopo Roma',b:'Il gioco non sopravvive alla fine dell\'impero. L\'ultima menzione romana è in Macrobio. Un gioco simile era ancora praticato in Persia nei secoli X e XI. Il nome torna più tardi nei testi medievali e moderni, ricordato come un gioco antico e perduto.',art:'arch',en:{k:'After Rome',b:'The game does not survive the end of the empire. The last Roman mention is in Macrobius. A similar game was still played in Persia in the tenth and eleventh centuries. The name returns later in medieval and modern texts, remembered as an ancient and lost game.'}},
+ {k:'Come si gioca qui',b:'Tavola di 8×8 case e due eserciti di vetro, bianco e nero. Nelle varianti Seneca e Pisone si piazzano 16 pedine ciascuno, poi ci si muove di una casa o si salta. Nella variante Dux si parte da due file di pedine con un dux e si vince circondandolo.',art:'board',en:{k:'How it is played here',b:'A board of 8×8 squares and two armies of glass, white and black. In the Seneca and Piso variants each side places 16 counters, then moves one square or leaps. In the Dux variant you start from two rows of counters with a dux and win by surrounding him.'}},
+ {t:'Tocca a te',b:'Chiudi il nemico tra due pedine e non lasciarti chiudere.',art:'dux',en:{t:'Your move',b:'Shut the enemy between two counters, and do not be shut in yourself.'}},
+ {k:'Fonti',b:'Wikipedia, «Ludus latrunculorum»; Locus Ludi, regole ricostruite da Ulrich Schädler (varianti Seneca e Pisone); Imperium Romanum, «Ludus latrunculorum – Roman game of rogues». Sono fonti di seconda mano: la musica di questa storia è un\'ipotesi, non una ricostruzione filologica.',small:true,en:{k:'Sources',b:'Wikipedia, “Ludus latrunculorum”; Locus Ludi, rules reconstructed by Ulrich Schädler (Seneca and Piso variants); Imperium Romanum, “Ludus latrunculorum – Roman game of rogues”. These are second-hand sources: the music in this story is a hypothesis, not a philological reconstruction.'}}
+];
+function artSVG(a){
+  const gold='#d1ad5a';
+  const wrap=(inner,vb)=>'<svg viewBox="'+vb+'" aria-hidden="true" fill="none" stroke="'+gold+'" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 20px rgba(214,170,90,.4))">'+inner+'</svg>';
+  if(a==='board'){
+    let s='';const c=30;
+    for(let r=0;r<8;r++)for(let q=0;q<8;q++){s+='<rect x="'+(16+q*c)+'" y="'+(16+r*c)+'" width="'+c+'" height="'+c+'" stroke-width="1.8" opacity=".6"'+(((r+q)&1)?' fill="'+gold+'" fill-opacity=".1"':'')+'/>';}
+    [[1,1,1],[2,1,0],[2,2,1],[3,5,0],[5,4,1],[4,4,0],[6,6,1],[1,6,0]].forEach(p=>{s+='<circle cx="'+(16+p[1]*c+c/2)+'" cy="'+(16+p[0]*c+c/2)+'" r="9.5"'+(p[2]?' fill="'+gold+'" fill-opacity=".9" stroke="none"':' stroke-width="3"')+'/>';});
+    return wrap(s,'0 0 272 272');
+  }
+  if(a==='glass')return wrap('<circle cx="90" cy="110" r="50" stroke-width="6"/><circle cx="90" cy="110" r="38" stroke-width="2" opacity=".6"/><ellipse cx="74" cy="92" rx="16" ry="9" transform="rotate(-32 74 92)" stroke-width="3" opacity=".8"/><circle cx="190" cy="140" r="50" fill="'+gold+'" fill-opacity=".85" stroke="none"/><ellipse cx="174" cy="122" rx="16" ry="9" transform="rotate(-32 174 122)" stroke="#2b1a0b" stroke-width="3" opacity=".6"/>','20 40 260 160');
+  if(a==='scroll')return wrap('<path d="M60 40H220C236 40 236 76 220 76H80C64 76 64 112 80 112H220C236 112 236 148 220 148H60C44 148 44 112 60 112"/><path d="M60 40C44 40 44 76 60 76" /><path d="M96 62H196M96 94H190M96 130H196" stroke-width="3" opacity=".6"/>','30 25 230 140');
+  if(a==='helmet')return wrap('<path d="M70 150C70 80 100 44 150 44C200 44 230 80 230 150Z"/><path d="M70 150H230M62 168H238"/><path d="M150 44V20M126 28C140 8 160 8 174 28" /><path d="M110 150V120C110 108 190 108 190 120V150" stroke-width="3.5" opacity=".7"/><path d="M92 128C100 112 110 106 150 106" stroke-width="3" opacity=".5"/>','40 5 220 180');
+  if(a==='laurel'){let s='';for(let k=0;k<8;k++){const t=k/7;const y=150-t*105;s+='<ellipse cx="'+(95-Math.sin(t*1.2)*18)+'" cy="'+y+'" rx="14" ry="7" transform="rotate('+(-38+t*10)+' '+(95-Math.sin(t*1.2)*18)+' '+y+')" fill="'+gold+'" fill-opacity=".25"/><ellipse cx="'+(205+Math.sin(t*1.2)*18)+'" cy="'+y+'" rx="14" ry="7" transform="rotate('+(38-t*10)+' '+(205+Math.sin(t*1.2)*18)+' '+y+')" fill="'+gold+'" fill-opacity=".25"/>';}return wrap('<path d="M130 180C84 160 74 100 100 38" /><path d="M170 180C216 160 226 100 200 38" />'+s,'50 20 200 180');}
+  if(a==='arch')return wrap('<path d="M40 160V90C40 40 160 40 160 90V160"/><path d="M60 160V92C60 58 140 58 140 92V160" opacity=".7"/><path d="M30 160H170M34 90H46M154 90H166"/><path d="M100 50V38M92 44H108"/><path d="M180 160V70M200 160V70M180 160H200M176 70H204" opacity=".6"/>','20 20 200 160');
+  if(a==='dux')return wrap('<circle cx="120" cy="110" r="64" stroke-width="7"/><circle cx="120" cy="110" r="50" stroke-width="2" opacity=".6"/><path d="M82 128L82 92L101 112L120 82L139 112L158 92L158 128Z" fill="'+gold+'" fill-opacity=".5"/><circle cx="120" cy="74" r="5" fill="'+gold+'"/><circle cx="82" cy="86" r="4.5" fill="'+gold+'"/><circle cx="158" cy="86" r="4.5" fill="'+gold+'"/>','40 30 160 160');
+  return '';
+}
+const Story=(function(){
+  const el=$('#story'),card=$('#stCard'),cv=$('#stCv'),cx=cv.getContext('2d');
+  const FI=1600,FO=1400,dur=c=>5200+c.b.length*50;
+  const curCard=n=>{const c=STORY[n];return LANG==='en'&&c.en?Object.assign({},c,c.en):c;};
+  const total=STORY.reduce((a,c)=>a+dur(c),0);
+  let i=0,tt=0,paused=false,running=false,last=0,raf=0,parts=[],opener=null;
+  const sm=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
+  function show(n){
+    i=n;tt=0; const c=curCard(i);
+    $('#stArt').innerHTML=c.art?artSVG(c.art):''; $('#stKick').textContent=c.k||''; $('#stTitle').textContent=c.t||''; $('#stBody').textContent=c.b||'';
+    card.classList.toggle('small',!!c.small); card.style.opacity='0'; $('#stEnd').classList.remove('on');
+  }
+  function resize(){const r=window.devicePixelRatio||1;cv.width=innerWidth*r;cv.height=innerHeight*r;cx.setTransform(r,0,0,r,0,0);}
+  function mkParts(){parts=Array.from({length:calm?0:90},()=>({x:Math.random()*innerWidth,y:Math.random()*innerHeight,r:.6+Math.random()*1.8,v:6+Math.random()*16,a:.15+Math.random()*.4,p:Math.random()*6.28}));}
+  function frame(now){
+    if(!running)return; raf=requestAnimationFrame(frame);
+    const dt=Math.min(60,now-last); last=now;
+    cx.clearRect(0,0,innerWidth,innerHeight);
+    parts.forEach(p=>{p.x+=p.v*dt/1000; p.y+=Math.sin(now/2600+p.p)*.12; if(p.x>innerWidth+5){p.x=-5;p.y=Math.random()*innerHeight;}
+      cx.globalAlpha=p.a*(.6+.4*Math.sin(now/1700+p.p)); cx.fillStyle='#e6c98a'; cx.beginPath(); cx.arc(p.x,p.y,p.r,0,6.283); cx.fill();});
+    if(!paused&&i<STORY.length){
+      tt+=dt; const D=dur(STORY[i]);
+      if(tt>=D){ if(i<STORY.length-1)show(i+1); else{ end(); } }
+    }
+    if(i<STORY.length&&!$('#stEnd').classList.contains('on')){
+      const D=dur(STORY[i]), a=sm(tt/FI), b=sm((D-tt)/FO), op=Math.min(a,b), pr=tt/D;
+      card.style.opacity=op.toFixed(3);
+      if(!calm){card.style.transform='translateY('+((1-a)*10).toFixed(1)+'px) scale('+(1+.035*pr).toFixed(4)+')'; $('#stTitle').style.letterSpacing=(.3-.14*pr).toFixed(3)+'em';}
+    }
+    let done=0; for(let k=0;k<i;k++)done+=dur(STORY[k]);
+    $('#stProg').style.width=(Math.min(100,(done+tt)/total*100)).toFixed(2)+'%';
+  }
+  /* schermo sempre acceso durante la storia, come in un video; rilasciato alla fine o alla chiusura */
+  let wl=null;
+  async function lock(){ try{ if('wakeLock' in navigator&&!wl&&!document.hidden){ const l=await navigator.wakeLock.request('screen'); if(!running||$('#stEnd').classList.contains('on')){l.release();return;} wl=l; l.addEventListener('release',()=>{if(wl===l)wl=null;}); } }catch(e){} }
+  function unlock(){ try{ if(wl){const l=wl;wl=null;l.release();} }catch(e){} }
+  document.addEventListener('visibilitychange',()=>{ if(running&&!document.hidden&&!$('#stEnd').classList.contains('on'))lock(); });
+  function end(){ unlock(); card.style.opacity='0'; $('#stEnd').classList.add('on'); $('#stProg').style.width='100%'; paused=true; $('#stPause').textContent=_('Pausa','Pause'); $('#stAgain').focus(); }
+  function open(){
+    opener=document.activeElement; el.hidden=false; document.body.style.overflow='hidden';
+    AU.unlock(); AU.setMus(true); resize(); mkParts(); paused=false; $('#stPause').textContent=_('Pausa','Pause'); syncStMus(); show(0);
+    running=true; last=performance.now(); raf=requestAnimationFrame(frame); $('#stPause').focus(); lock();
+  }
+  function close(){ AU.setMus(false); syncStMus(); running=false; unlock(); cancelAnimationFrame(raf); el.hidden=true; document.body.style.overflow=''; if(opener&&opener.focus)opener.focus(); }
+  function pause(){ if($('#stEnd').classList.contains('on'))return; paused=!paused; $('#stPause').textContent=paused?_('Riprendi','Resume'):_('Pausa','Pause'); }
+  function go(n){ paused=false; if(running)lock(); $('#stPause').textContent=_('Pausa','Pause'); show(Math.max(0,Math.min(STORY.length-1,n))); }
+  addEventListener('resize',()=>{if(running){resize();mkParts();}});
+  document.addEventListener('keydown',e=>{
+    if(el.hidden)return;
+    if(e.key==='Escape')close();
+    else if(e.key==='ArrowRight'){ if(i<STORY.length-1)go(i+1); else end(); }
+    else if(e.key==='ArrowLeft')go(i-1);
+    else if(e.key===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();pause();}
+  });
+  $('#stPause').addEventListener('click',pause);
+  $('#stNext').addEventListener('click',()=>{if(i<STORY.length-1)go(i+1);else end();});
+  $('#stPrev').addEventListener('click',()=>go(i-1));
+  $('#stClose').addEventListener('click',close);
+  $('#stBack').addEventListener('click',close);
+  $('#stAgain').addEventListener('click',()=>go(0));
+  function refresh(){ if(!running)return; const c=curCard(i); $('#stKick').textContent=c.k||''; $('#stTitle').textContent=c.t||''; $('#stBody').textContent=c.b||''; $('#stPause').textContent=paused?_('Riprendi','Resume'):_('Pausa','Pause'); }
+  return {open,close,refresh};
+})();
+function syncStMus(){ $('#stMus').textContent=_('Colonna sonora: ','Soundtrack: ')+(AU.S.mus?_('sì','on'):_('no','off')); }
+$('#stMus').addEventListener('click',()=>{AU.setMus(!AU.S.mus);syncStMus();});
+$('#storyBtn').addEventListener('click',()=>Story.open());
+langHooks.push(()=>{Story.refresh();syncStMus();});
+syncStMus();
+
+/* ===== Regole illustrate ===== */
+const chipH=(txt,cls,pre)=>'<span class="chip '+(cls||'')+'">'+(pre||'')+txt+'</span>';
+const okc=t=>chipH(t,'ok','<span class="g">✓</span>'), noc=t=>chipH(t,'no','<span class="g">✕</span>'), resc=(t,c)=>chipH(t,'res '+(c||''));
+let scRid='seneca';
+/*SCN_START*/
+const INIT='initial';
+/* pos: W pedine bianche, B nere, X dux bianco, Y dux nero. place: fase di piazzamento. inc: [[casa, lato1, lato2]] pedine bloccate */
+function posOf(sc){
+  const s=newState({rules:sc.rid||'seneca'});s.b.fill(0);s.inc.fill(0);s.fl.fill(-1);
+  sc.pos.split('|').forEach(p=>{const a=p.trim().split(/\s+/),v={W:1,B:2,X:3,Y:4}[a[0]];if(v)a.slice(1).forEach(q=>{s.b[idx(q)]=v;});});
+  (sc.inc||[]).forEach(x=>{const i=idx(x[0]);s.inc[i]=1;s.fl[2*i]=idx(x[1]);s.fl[2*i+1]=idx(x[2]);});
+  s.turn=sc.turn||0;
+  if(sc.place){s.phase='place';s.placed=[0,0];for(let i=0;i<NN;i++)if(s.b[i])s.placed[sideOf(s.b[i])]++;}
+  else{s.phase='move';s.placed=[16,16];}
+  s.hist={};s.hist[posKey(s)]=1;s.moves=legalMoves(s);return s;
+}
+function scState(sc){return sc.pos===INIT?newState({rules:sc.rid||'seneca'}):posOf(sc);}
+function scMove(S,play){
+  if(play[0]==='@')return S.moves.find(m=>m.k==='p'&&m.t===idx(play[1]));
+  return S.moves.find(m=>m.k==='m'&&m.f===idx(play[0])&&m.t===idx(play[1]));
+}
+const SCN=[
+ {pos:INIT,rid:'dux',turn:0},
+ {pos:'W a1 a2 b1|B g8 h8 h7',place:true,turn:0,play:['@','d4']},
+ {pos:'W d4 a1 a2|B g8 h8 h7',turn:0,play:['d4','d5']},
+ {pos:'W d4 d5 a1|B g8 h8 h7',turn:0,play:['d4','d6']},
+ {pos:'W d4 d5|B d6 g8 h8',turn:0,leapNo:['d4','d7']},
+ {pos:'W c4 e3 a1|B d4 h8 h7',turn:0,play:['e3','e4'],cap:['d4'],trap:true},
+ {pos:'W c4 e4 a1|B d4 h8 h7',inc:[['d4','c4','e4']],turn:1,play:['h8','g8'],rmd:['d4']},
+ {pos:'W c4 e4 a1|B d4 e3 e6 h8',inc:[['d4','c4','e4']],turn:1,play:['e6','e5'],freed:['d4']},
+ {pos:'B a8 h1 h2|W a6 b8 g1',turn:0,play:['a6','a7'],cap:['a8'],trap:true},
+ {pos:'W c4 e4 a1|B d5 h8 h7',turn:1,play:['d5','d4'],safe:['d4']},
+ {pos:'W c4 e3 a1|B d4 h8 h7',rid:'pisone',turn:0,play:['e3','e4'],cap:['d4']},
+ {pos:'W a1 a2|B h8 h7',turn:0},
+ {pos:INIT,rid:'dux',turn:0,play:['a2','a6']},
+ {pos:'Y h8|B a8 a7 b8|X d1|W h7 g6',rid:'dux',turn:0,play:['g6','g8'],win:0},
+ {pos:'W a1 a2|B h8 h7',turn:0}
+];
+/*SCN_END*/
+function buildSL(){
+  return [
+ {t:_('La tavola e le pedine','The board and the counters'),
+  p:[_('Il ludus latrunculorum si gioca qui su una tavola di <b>8×8 case</b>. Le fonti antiche non danno la misura: sono state trovate tavole di 7×8, 8×8, 9×10 e altre. Le pedine sono <b>bianche</b> e <b>nere</b>, di vetro come quelle descritte nel «Laus Pisonis».','The ludus latrunculorum is played here on a board of <b>8×8 squares</b>. The ancient sources give no size: boards of 7×8, 8×8, 9×10 and others have been found. The counters are <b>white</b> and <b>black</b>, of glass as in the “Laus Pisonis”.'),
+     _('In figura la variante <b>Dux</b>: 16 pedine per parte, di cui 15 soldati e un <b>dux</b> con la corona dorata. Nelle varianti Seneca e Pisone la tavola è vuota e le pedine si piazzano a turno.','The picture shows the <b>Dux</b> variant: 16 counters a side, of which 15 soldiers and one <b>dux</b> with the golden crown. In the Seneca and Piso variants the board starts empty and the counters are placed in turn.')],
+  sc:Object.assign({chips:[chipH(_('Bianchi: 16','Whites: 16')),chipH(_('Neri: 16','Blacks: 16')),chipH(_('Dux: 1 per parte','Dux: 1 per side'))]},SCN[0])},
+ {t:_('Il piazzamento','Placement'),
+  p:[_('Seneca e Pisone cominciano con la tavola vuota. Isidoro di Siviglia chiama <b>vagi</b> le pedine messe sulla tavola. I giocatori ne piazzano una a turno, 16 ciascuno, i Bianchi per primi, su qualsiasi casa libera. Durante il piazzamento non si cattura.','Seneca and Piso begin with an empty board. Isidore of Seville calls <b>vagi</b> the counters put on the board. The players place one at a time, 16 each, Whites first, on any free square. No captures are made during placement.'),
+     _('Qui i Bianchi piazzano in d4, al centro. La regola dei 16 pezzi è una scelta di questa versione: le fonti indicano da 16 a 24 pedine.','Here the Whites place on d4, in the centre. The rule of 16 counters is a choice of this version: the sources give from 16 to 24 counters.')],
+  sc:Object.assign({chips:[chipH(_('Nessuna cattura','No captures')),chipH(_('16 pedine a testa','16 counters each'))]},SCN[1])},
+ {t:_('Il passo','The step'),
+  p:[_('Finito il piazzamento le pedine, gli <b>ordinarii</b>, si muovono di <b>una casa in orizzontale o in verticale</b> su una casa libera. Non si va in diagonale.','Once placement is over the counters, the <b>ordinarii</b>, move <b>one square horizontally or vertically</b> onto a free square. Diagonal moves are not allowed.'),
+     _('Non si può tornare subito sulla casa da cui si è appena mossi, né rifare subito la mossa contraria con la stessa pedina.','A counter may not immediately go back to the square it has just left.')],
+  sc:Object.assign({arrows:[['d4','d5']],chips:[okc('d4 → d5')]},SCN[2])},
+ {t:_('Il salto','The leap'),
+  p:[_('Una pedina può <b>saltare</b> una o più pedine <b>della propria parte</b>, atterrando sulla casa libera subito oltre. I salti si possono concatenare.','A counter may <b>leap</b> over one or more counters <b>of its own side</b>, landing on the free square just beyond. Leaps may be chained.'),
+     _('Qui d4 salta d5 e atterra in d6. Le pedine nemiche non si saltano.','Here d4 leaps d5 and lands on d6. Enemy counters cannot be leapt.')],
+  sc:Object.assign({arrows:[['d4','d6']],chips:[okc(_('d4 × d6: salto','d4 × d6: leap'))]},SCN[3])},
+ {t:_('Le pedine nemiche non si saltano','Enemy counters are not leapt'),
+  p:[_('Qui la pedina nera in d6 chiude la strada: d4 non può raggiungere d7 saltando due pedine di colore diverso.','Here the black counter on d6 bars the way: d4 cannot reach d7 by leaping over counters of different colours.')],
+  sc:Object.assign({pre:[{sq:'d7',k:'no'}],chips:[noc(_('d7: non si salta il nemico','d7: no leaping an enemy'))]},SCN[4])},
+ {t:_('Il blocco: Seneca','Trapping: Seneca'),
+  p:[_('Una pedina è <b>bloccata</b> se un avversario la chiude, con la propria mossa, tra due pedine sue su lati opposti (in orizzontale o in verticale). Nel testo di Isidoro è l\'<b>incitus</b>: la pedina si rovescia sul lato piatto.','A counter is <b>trapped</b> when an opponent, with his own move, shuts it between two of his pieces on opposite sides (horizontally or vertically). In Isidore\'s text it is the <b>incitus</b>: the counter is turned onto its flat side.'),
+     _('Qui il Bianco gioca e3 → e4: la pedina nera in d4 resta tra c4 ed e4 ed è bloccata. Non si muove più e non aiuta a catturare.','Here White plays e3 → e4: the black counter on d4 is left between c4 and e4 and is trapped. It no longer moves and does not help capture.')],
+  sc:Object.assign({marks:[{sq:'d4',k:'cap'}],chips:[chipH(_('c4 + e4 intorno a d4','c4 + e4 around d4'))],res:[resc(_('d4 bloccata','d4 trapped'),'win')]},SCN[5])},
+ {t:_('La rimozione','Removal'),
+  p:[_('La pedina bloccata non è ancora persa: chi l\'ha bloccata la toglie all\'inizio del <b>proprio turno successivo</b>, se le due pedine che la chiudono sono ancora al loro posto e non bloccate.','The trapped counter is not yet lost: whoever trapped it removes it at the start of his <b>next turn</b>, provided the two flanking counters are still in place and not themselves trapped.'),
+     _('Qui il Nero muove h8 → g8 e subito dopo il Bianco toglie d4. Quando le pedine da togliere sono più d\'una, il giocatore sceglie quale.','Here Black plays h8 → g8 and at once White removes d4. When several counters could be removed, the player chooses which.')],
+  sc:Object.assign({marks:[{sq:'d4',k:'cap'}],chips:[chipH(_('Il Bianco toglie d4','White removes d4'))],res:[resc(_('Cattura 1 pedina','Captures 1 counter'),'win')]},SCN[6])},
+ {t:_('La pedina liberata','Freeing a counter'),
+  p:[_('Seneca ricorda che una pedina catturata poteva essere liberata. Qui: se prima della rimozione una delle pedine che chiudono viene a sua volta bloccata, la pedina nera torna libera.','Seneca recalls that a captured counter could still be freed. Here: if before the removal one of the flanking counters is itself trapped, the black counter is freed.'),
+     _('Il Nero gioca e6 → e5: la pedina bianca in e4 resta tra e3 ed e5 ed è bloccata. Quindi d4 non è più chiusa da due pedine attive e torna libera.','Black plays e6 → e5: the white counter on e4 is left between e3 and e5 and is trapped. So d4 is no longer shut by two active counters and is freed.')],
+  sc:Object.assign({marks:[{sq:'e4',k:'cap'}],chips:[chipH(_('e4 bloccata','e4 trapped')),chipH(_('d4 liberata','d4 freed'))]},SCN[7])},
+ {t:_('Le pedine negli angoli','Counters in corners'),
+  p:[_('Una pedina d\'angolo ha due sole case vicine. Nelle varianti Seneca e Pisone è bloccata se un avversario occupa <b>entrambe</b> (nella figura i segni dorati indicano gli angoli).','A corner counter has only two neighbouring squares. In the Seneca and Piso variants it is trapped if an opponent occupies <b>both</b> (the golden marks show the corners).'),
+     _('Qui il Bianco gioca a6 → a7: la pedina nera in a8 resta tra a7 e b8.','Here White plays a6 → a7: the black counter on a8 is left between a7 and b8.')],
+  sc:Object.assign({marks:[{sq:'a8',k:'cap'}],chips:[chipH(_('a7 + b8','a7 + b8'))],res:[resc(_('a8 bloccata','a8 trapped'),'win')]},SCN[8])},
+ {t:_('Entrare tra due nemici','Moving between two enemies'),
+  p:[_('Si blocca solo con la propria mossa. Una pedina che si ferma da sola tra due nemici è al sicuro.','A trap is made only by one\'s own move. A counter that stops by itself between two enemies is safe.'),
+     _('Qui il Nero gioca d5 → d4, tra c4 ed e4, e resta libero.','Here Black plays d5 → d4, between c4 and e4, and stays free.')],
+  sc:Object.assign({marks:[{sq:'d4',k:'ok'}],chips:[okc(_('d4 è al sicuro','d4 is safe'))]},SCN[9])},
+ {t:_('Pisone: cattura immediata','Piso: immediate capture'),
+  p:[_('Nella variante Pisone, ispirata al poema, la pedina chiusa tra due nemici viene <b>tolta subito</b>, senza passare dallo stato di incitus.','In the Piso variant, inspired by the poem, a counter shut between two enemies is <b>removed at once</b>, without passing through the incitus state.'),
+     _('Qui il Bianco gioca e3 → e4 e toglie d4.','Here White plays e3 → e4 and removes d4.')],
+  sc:Object.assign({rid:'pisone',marks:[{sq:'d4',k:'cap'}],chips:[chipH(_('c4 + e4','c4 + e4'))],res:[resc(_('Cattura 1 pedina','Captures 1 counter'),'win')]},SCN[10])},
+ {t:_('La fine della partita','The end of the game'),
+  p:[_('Nelle varianti Seneca e Pisone la partita finisce quando una parte resta con <b>una sola pedina</b> o chi è di turno <b>non ha mosse legali</b>: vince chi ha catturato più pedine (a parità è patta). Nella variante Dux perde la parte rimasta con una sola pedina o senza mosse.','In the Seneca and Piso variants the game ends when a side is left with <b>a single counter</b> or the player to move has <b>no legal move</b>: the side with more captures wins (a tie is a draw). In the Dux variant the side left with a single counter or no moves loses.'),
+     _('Se per 60 mezze mosse nessuno blocca o cattura la partita termina: vince chi ha più pedine in gioco non bloccate; a parità decidono le catture, altrimenti è patta. Anche una posizione ripetuta tre volte è patta. Il limite è ispirato alla ricostruzione di Schädler (30 mosse); le fonti antiche non dicono come finiva una partita.','If for 60 half-moves nobody traps or captures, the game ends: the side with more untrapped counters on the board wins; if equal, captures decide, otherwise it is a draw. A position repeated three times is also a draw. The limit is inspired by Schädler\'s reconstruction (30 moves); the ancient sources do not say how a game ended.')],
+  sc:Object.assign({chips:[chipH(_('Una pedina sola: fine','One counter left: end')),chipH(_('Nessuna mossa: fine','No legal move: end')),chipH(_('60 mezze mosse: si contano le pedine','60 half-moves: counters are counted'))]},SCN[11])},
+ {t:_('Dux: il movimento','Dux: movement'),
+  p:[_('Nella terza variante, una ricostruzione libera ispirata a Bell e a Kowalski, tutte le pedine si muovono come la torre degli scacchi: in linea retta quante case si vogliono, senza saltare. Si cattura chiudendo una pedina nemica tra due proprie, e la pedina catturata si toglie subito.','In the third variant, a free reconstruction inspired by Bell and Kowalski, all counters move like the chess rook: in a straight line any number of squares, without jumping. A counter is captured by shutting it between two of one\'s own, and the captured counter is removed at once.'),
+     _('Qui la pedina bianca va da a2 ad a6, passando per a3, a4 e a5.','Here the white counter goes from a2 to a6, passing a3, a4 and a5.')],
+  sc:Object.assign({arrows:[['a2','a6']],chips:[okc('a2 → a6')]},SCN[12])},
+ {t:_('Dux: la vittoria','Dux: winning'),
+  p:[_('Il dux non si cattura: si vince <b>immobilizzandolo</b>, cioè quando ogni casa accanto a lui è occupata da un nemico o è fuori dalla tavola, con almeno due nemici adiacenti. Si vince anche se il nemico resta con una sola pedina o senza mosse.','The dux cannot be captured: you win by <b>immobilising</b> him, that is when every square next to him is occupied by an enemy or off the board, with at least two adjacent enemies. You also win if the enemy is left with a single counter or no moves.'),
+     _('Qui il Bianco gioca g6 → g8: il dux nero in h8 ha solo g8 e h7, occupate da nemici.','Here White plays g6 → g8: the black dux on h8 has only g8 and h7, both held by enemies.')],
+  sc:Object.assign({rid:'dux',marks:[{sq:'h8',k:'cap'}],chips:[chipH(_('g8 + h7 + bordo','g8 + h7 + edge'))],res:[resc(_('Vincono i Bianchi','Whites win'),'win')]},SCN[13])},
+ {t:_('Come ragiona il computer','How the computer thinks'),
+  p:[_('Le fonti antiche non contengono consigli strategici, quindi il computer non usa «strategie romane». Cerca la mossa migliore con una ricerca ad albero e una valutazione mia: pedine in più, pedine bloccate, minacce di blocco, pedine unite che non si lasciano chiudere.','The ancient sources contain no strategic advice, so the computer does not use “Roman strategies”. It looks for the best move with a tree search and an evaluation of my own: extra counters, trapped counters, threats to trap, counters kept together so they cannot be shut in.'),
+     _('Il livello Facile cerca una sola mossa avanti con qualche errore; Medio cerca tre mosse; Difficile cinque, entro 1,5 secondi.','Easy looks one move ahead with some mistakes; Medium three; Hard five, within 1.5 seconds.')],
+  sc:Object.assign({chips:[chipH(_('Euristica dell\'autore','Author\'s heuristic'))]},SCN[14])}
+  ];
+}
+let SL=buildSL();
+let tutI=0, tutTok=0, tutTimer=0, tutOpener=null, tutS=null;
+const arrDefs='<defs><marker id="tarr" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c29a3b" stroke="#4a2410" stroke-width="1"/></marker></defs>';
+function annHTML(sc,after){
+  let s=arrDefs;
+  (sc.arrows||[]).forEach(a=>{const pts=a.map(q=>{const p=cxy(idx(q));return p.x+' '+p.y;});s+='<path d="M'+pts.join('L')+'" fill="none" stroke="#9b2f24" stroke-width="13" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="1 24" opacity=".95" marker-end="url(#tarr)" pointer-events="none"/>';});
+  (sc.pre||[]).forEach(m=>s+=markSVG(m));
+  if(after)(sc.marks||[]).forEach(m=>s+=markSVG(m));
+  return s;
+}
+function markSVG(m){
+  const p=cxy(idx(m.sq)),tr='translate('+p.x+' '+p.y+') scale(.82)';
+  if(m.k==='ok')return '<g transform="'+tr+'"><circle r="52" fill="rgba(60,180,90,.2)" stroke="#2f9e57" stroke-width="7"/><path d="M-20 2L-6 16L22 -16" fill="none" stroke="#2f9e57" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g>';
+  if(m.k==='no')return '<g transform="'+tr+'"><circle r="52" fill="rgba(220,60,40,.18)" stroke="#c0392b" stroke-width="7"/><path d="M-18 -18L18 18M18 -18L-18 18" stroke="#c0392b" stroke-width="9" stroke-linecap="round"/></g>';
+  return '<g transform="'+tr+'"><circle r="58" fill="rgba(190,50,30,.18)" stroke="#c0392b" stroke-width="8" stroke-dasharray="16 10"/></g>';
+}
+function tutScene(sc){
+  const fig=$('#tutFig'); fig.className='tut-fig'; clearTimeout(tutTimer); tutTok++; tutS=null;
+  scRid=sc.rid||'seneca';
+  fig.innerHTML='<svg class="tsvg" role="img" aria-label="'+_('Scenario sulla tavola','Board scenario')+'"></svg><div class="tut-chips">'+(sc.chips||[]).join('')+(sc.res||[]).join('')+'</div>';
+  const B=Board(fig.querySelector('svg'),{tut:true});
+  B.rules(scRid);
+  const S=scState(Object.assign({},sc,{rid:scRid}));
+  B.sync(S.b,S.inc); B.ann(annHTML(sc,!sc.play));
+  tutS={B,sc,S};
+  if(sc.play){ if(calm)tutRun(); else tutTimer=setTimeout(()=>tutRun(),1100); } else fig.classList.add('still');
+}
+async function tutRun(){
+  const T=tutS; if(!T)return; const tok=tutTok, B=T.B, sc=T.sc, fig=$('#tutFig');
+  const S=scState(Object.assign({},sc,{rid:scRid})), mv=scMove(S,sc.play);
+  if(!mv)return;
+  applyMove(S,mv);
+  await B.animate(S.fx,()=>tok===tutTok,(k,fx)=>{if(k==='land'||k==='place')AU.move();else if(k==='capture')AU.capture(1);else if(k==='trap')AU.trap();});
+  if(tok!==tutTok)return;
+  B.sync(S.b,S.inc);
+  B.ann(annHTML(sc,true)); fig.classList.add('played');
+}
+function tutReplay(){
+  if(!tutS||!tutS.sc.play)return;
+  const T=tutS, sc=T.sc; clearTimeout(tutTimer); tutTok++;
+  $('#tutFig').classList.remove('played');
+  const S0=scState(Object.assign({},sc,{rid:scRid}));
+  T.B.sync(S0.b,S0.inc); T.B.ann(annHTML(sc,false));
+  tutTimer=setTimeout(()=>tutRun(),400);
+}
+function tutRender(){
+  const s=SL[tutI];
+  $('#tutStep').textContent=_('Passo '+(tutI+1)+' di '+SL.length,'Step '+(tutI+1)+' of '+SL.length);
+  $('#tutText').innerHTML='<h3>'+s.t+'</h3>'+s.p.map(x=>'<p>'+x+'</p>').join('');
+  tutScene(s.sc);
+  $('#tutPrev').disabled=tutI===0; $('#tutNext').disabled=tutI===SL.length-1;
+  $('#tutReplay').hidden=!s.sc.play;
+  $('#tutDots').innerHTML=SL.map((x,i)=>'<button type="button" data-i="'+i+'" aria-label="'+_('Passo ','Step ')+(i+1)+': '+x.t.replace(/"/g,'&quot;')+'"'+(i===tutI?' aria-current="true"':'')+'></button>').join('');
+  $('.tut-body').scrollTop=0;
+}
+function tutGo(i){tutI=Math.max(0,Math.min(SL.length-1,i));tutRender();}
+function openTut(){tutOpener=document.activeElement;tutI=0;$('#tut').hidden=false;document.body.style.overflow='hidden';tutRender();$('#tutBox').focus();}
+function closeTut(){$('#tut').hidden=true;document.body.style.overflow='';clearTimeout(tutTimer);tutTok++;if(tutOpener&&tutOpener.focus)tutOpener.focus();}
+$('#tutBtn').addEventListener('click',openTut);
+$('#tutClose').addEventListener('click',closeTut);
+$('#tutPrev').addEventListener('click',()=>tutGo(tutI-1));
+$('#tutNext').addEventListener('click',()=>tutGo(tutI+1));
+$('#tutReplay').addEventListener('click',tutReplay);
+$('#tutDots').addEventListener('click',e=>{const b=e.target.closest('button[data-i]');if(b)tutGo(+b.dataset.i);});
+$('#tut').addEventListener('click',e=>{if(e.target.id==='tut')closeTut();});
+document.addEventListener('keydown',e=>{
+  if($('#tut').hidden)return;
+  if(e.key==='Escape')closeTut();
+  else if(e.key==='ArrowRight')tutGo(tutI+1);
+  else if(e.key==='ArrowLeft')tutGo(tutI-1);
+  else if(e.key==='Tab'){
+    const f=[...$('#tutBox').querySelectorAll('button:not([disabled]):not([hidden])')].filter(x=>x.offsetParent!==null);
+    if(!f.length)return; const a=f[0],z=f[f.length-1];
+    if(e.shiftKey&&(document.activeElement===a||document.activeElement===$('#tutBox'))){e.preventDefault();z.focus();}
+    else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus();}
+  }
+});
+langHooks.push(()=>{SL=buildSL();if(!$('#tut').hidden)tutRender();});
+/* Lezioni: posizioni e mosse scritte a mano, verificate dal motore alla costruzione (lessons_test.js) */
+const LESSONS=[
+ {id:'trap',rules:'seneca',pos:'W c4 e3 a1|B d4 h8 h7',turn:0,
+  t:['Bloccare una pedina','Trapping a counter'],
+  i:['I Bianchi hanno una pedina in c4 e una in e3. La pedina nera in d4 sta tra c4 ed e4: basta portare una pedina in e4.','White has counters on c4 and e3. The black counter on d4 stands between c4 and e4: it is enough to bring a counter to e4.'],
+  s:[{m:'e3-e4',say:['e3 → e4 chiude d4 tra c4 ed e4: la pedina nera è bloccata, rovesciata, e non si muove più.','e3 → e4 shuts d4 between c4 and e4: the black counter is trapped, turned over, and no longer moves.']},
+     {m:'h8-g8',say:['Il Nero muove un\'altra pedina e non può liberare d4. All\'inizio del turno successivo il Bianco toglie d4 e cattura una pedina.','Black moves another counter and cannot free d4. At the start of his next turn White removes d4 and captures a counter.']}],
+  c:['Un blocco richiede due pedine sui lati opposti e dà una pedina in più solo se i due flanchi restano fermi fino al turno dopo.','A trap needs two counters on opposite sides, and wins a counter only if both flankers stay put until the following turn.']},
+ {id:'free',rules:'seneca',pos:'W c4 e4 a1|B d4 e3 e6 h8',inc:[['d4','c4','e4']],turn:1,
+  t:['Liberare una pedina','Freeing a counter'],
+  i:['La pedina nera in d4 è bloccata da c4 ed e4. Se il Nero blocca a sua volta uno dei flanchi prima della rimozione, d4 torna libera.','The black counter on d4 is trapped by c4 and e4. If Black traps one of the flankers before the removal, d4 is freed.'],
+  s:[{m:'e6-e5',say:['e6 → e5 chiude e4 tra e3 ed e5. Ora e4 è bloccata e non conta più come pedina che blocca d4: d4 è liberata.','e6 → e5 shuts e4 between e3 and e5. Now e4 is trapped and no longer counts as a flanker of d4: d4 is freed.']}],
+  c:['Tocca poi al Bianco: la sua pedina in e4 sarà tolta al turno del Nero, se c\'è ancora un blocco valido. In una partita vera conviene controllare sempre quale pedina sta bloccando quale.','It is then White\'s turn: his counter on e4 will be removed on Black\'s turn if the trap is still valid. In a real game it pays to check always which counter is trapping which.']},
+ {id:'leap',rules:'seneca',pos:'W d4 d5 a1|B d7 h8',turn:0,
+  t:['Il salto','The leap'],
+  i:['Le pedine possono saltare le proprie compagne. Il salto copre due case in una mossa ed è il solo modo di avanzare più in fretta del passo.','Counters may leap over their own companions. A leap covers two squares in one move and is the only way to advance faster than a step.'],
+  s:[{m:'d4-d6',say:['d4 salta d5 e atterra in d6, a contatto con la pedina nera in d7.','d4 leaps d5 and lands on d6, in contact with the black counter on d7.']}],
+  c:['Con il salto una pedina può portarsi in una casa che un passo non raggiunge: utile per chiudere un nemico prima che si sposti.','With a leap a counter can reach a square a step cannot: useful to shut in an enemy before it moves away.']},
+ {id:'corner',rules:'seneca',pos:'B a8 h1 h2|W a6 b8 g1',turn:0,
+  t:['La pedina d\'angolo','The corner counter'],
+  i:['Una pedina nell\'angolo ha solo due vicine. Se un nemico occupa b8 e un altro arriva in a7, è bloccata.','A corner counter has only two neighbours. If an enemy holds b8 and another reaches a7, it is trapped.'],
+  s:[{m:'a6-a7',say:['a6 → a7 completa la chiusura: a8 è tra a7 e b8.','a6 → a7 completes the enclosure: a8 stands between a7 and b8.']}],
+  c:['Per questo gli angoli sono luoghi pericolosi per una pedina; nelle varianti Seneca e Pisone conviene evitarli, a meno che il nemico non abbia pedine vicine.','This is why corners are dangerous squares for a counter; in the Seneca and Piso variants it is better to avoid them, unless the enemy has no counters nearby.']},
+ {id:'dux',rules:'dux',pos:'Y h8|B a8 a7 b8|X d1|W h7 g6',turn:0,
+  t:['Immobilizzare il dux','Immobilising the dux'],
+  i:['Nella variante Dux il dux nero in h8 ha come vicine solo g8 e h7. Il Bianco ha già una pedina in h7.','In the Dux variant the black dux on h8 has only g8 and h7 as neighbours. White already holds h7.'],
+  s:[{m:'g6-g8',say:['g6 → g8: ora g8 e h7 sono occupate da nemici e il bordo chiude gli altri lati. Il dux è immobile: i Bianchi vincono.','g6 → g8: now g8 and h7 are held by enemies and the edge closes the other sides. The dux is immobile: the Whites win.']}],
+  c:['Il dux non si cattura, ma un dux vicino al bordo o a un angolo si immobilizza con poche pedine.','The dux cannot be captured, but a dux near an edge or a corner is immobilised with few counters.']}
+];
+
+/* ===== Tutorial: partita guidata (computer contro computer) e lezioni ===== */
+const cvcBd=Board($('#cvcBoard'),{tut:true});
+const T={open:false,tab:'demo',rid:'seneca',snaps:[],recs:[],vi:0,paused:true,bub:true,game:0,lv:[2,2],busy:false,lesson:null,finished:false,gen:0,pending:null};
+const LVN=k=>+k===3?_('Difficile','Hard'):_('Medio','Medium');
+const nm=p=>p===0?_('I Bianchi','The Whites'):_('I Neri','The Blacks');
+const sqs=a=>(a||[]).map(sq).join(', ');
+const PH={place:()=>_('Piazzamento','Placement'),open:()=>_('Apertura','Opening'),mid:()=>_('Medio gioco','Middle game'),end:()=>_('Finale','Endgame')};
+const phaseText=ph=>({place:_('Piazzamento: nessuna cattura, ma la disposizione delle pedine decide le possibilità di blocco.','Placement: no captures, but the arrangement of the counters decides the chances of trapping.'),open:_('Apertura: le pedine si avvicinano e nessuno è ancora stato bloccato.','Opening: the counters approach and nobody has been trapped yet.'),mid:_('Medio gioco: gli schieramenti si toccano e si cercano blocchi.','Middle game: the formations touch and traps are sought.'),}[ph]||_('Finale: poche pedine, ogni blocco pesa.','Endgame: few counters, every trap counts.'));
+function reasonText(r){
+  const S=sqs(r.sq);
+  switch(r.c){
+    case 'win_dux':return _('Il dux avversario resta immobilizzato: vittoria.','The enemy dux is immobilised: victory.');
+    case 'win_end':return _('La partita finisce a favore di chi muove ('+(r.why==='limit'?'limite di mosse senza blocchi':'avversario senza pedine sufficienti o senza mosse')+').','The game ends in favour of the mover ('+(r.why==='limit'?'move limit without traps':'opponent with too few counters or no moves')+').');
+    case 'remove':return _('Toglie la pedina bloccata in '+S+'.','Removes the trapped counter on '+S+'.');
+    case 'trap':return _('Cattura '+r.n+(r.n>1?' pedine':' pedina')+' ('+S+'): ogni pedina in meno riduce le possibilità di chiudere il nemico.','Captures '+r.n+(r.n>1?' counters':' counter')+' ('+S+'): each counter lost reduces the chances of shutting in the enemy.');
+    case 'trap_inc':return _('Blocca '+r.n+(r.n>1?' pedine':' pedina')+' ('+S+'): sono rovesciate e verranno tolte al prossimo turno se le due pedine che le chiudono restano al loro posto.','Traps '+r.n+(r.n>1?' counters':' counter')+' ('+S+'): turned over, they will be removed next turn if the two flanking counters stay in place.');
+    case 'freed':return _('La pedina in '+S+' torna libera: una delle pedine nemiche che la chiudevano è stata bloccata.','The counter on '+S+' is freed: one of the enemy counters shutting it in has been trapped.');
+    case 'escape':return _('La pedina era minacciata: si sposta in salvo.','The counter was under threat: it moves to safety.');
+    case 'save':return _('Toglie la minaccia di blocco sulla pedina in '+S+'.','Removes the threat of a trap against the counter on '+S+'.');
+    case 'threat':return _('Prepara un blocco: al prossimo turno potrebbe chiudere '+S+'.','Prepares a trap: next turn it could shut in '+S+'.');
+    case 'leap':return _('Salta le proprie pedine: copre più strada di un passo.','Leaps over its own counters: it covers more ground than a step.');
+    case 'dux_press':return _('Stringe il dux avversario: ora ha '+r.n+' case occupate da nemici o dal bordo.','Presses the enemy dux: he now has '+r.n+' sides held by enemies or the edge.');
+    case 'dux_free':return _('Allenta la pressione sul proprio dux.','Eases the pressure on its own dux.');
+    case 'p_group':return _('Piazza in '+S+', accanto a '+r.n+' pedine proprie: un gruppo compatto è difficile da chiudere.','Places on '+S+', beside '+r.n+' own counters: a compact group is hard to shut in.');
+    case 'p_pair':return _('Piazza in '+S+', accanto a una pedina propria: una pedina isolata si chiude più facilmente.','Places on '+S+', beside an own counter: an isolated counter is shut in more easily.');
+    case 'p_contact':return _('Piazza a contatto con una pedina nemica, per prepararne il blocco.','Places in contact with an enemy counter, preparing to trap it.');
+    case 'p_center':return _('Piazza vicino al centro, dove la pedina ha più vie.','Places near the centre, where the counter has more routes.');
+    case 'p_free':return _('Piazza in '+S+', in una zona ancora libera.','Places on '+S+', in a zone still free.');
+    default:return _('Mossa di attesa: non cambia le minacce, ma tiene la formazione.','Waiting move: it changes no threats but keeps the formation.');
+  }
+}
+const ring=(i,col)=>{const p=cxy(i);return '<circle cx="'+p.x+'" cy="'+p.y+'" r="52" fill="none" stroke="'+col+'" stroke-width="7" stroke-dasharray="14 9" pointer-events="none"/>';};
+function arrowSVG(f,t,p){
+  const a=cxy(f),b=cxy(t),dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,s=44,x1=a.x+ux*s,y1=a.y+uy*s,x2=b.x-ux*(s-4),y2=b.y-uy*(s-4),h=26;
+  const col=p===0?'#c29a3b':'#9b2f24',ed='#2b1a0b';
+  const hx=x2-ux*h,hy=y2-uy*h,nx=-uy,ny=ux;
+  return '<g pointer-events="none"><path d="M'+x1+' '+y1+'L'+hx+' '+hy+'" stroke="'+ed+'" stroke-width="20" stroke-linecap="round"/><path d="M'+x1+' '+y1+'L'+hx+' '+hy+'" stroke="'+col+'" stroke-width="11" stroke-linecap="round"/>'
+   +'<path d="M'+x2+' '+y2+'L'+(hx+nx*20)+' '+(hy+ny*20)+'L'+(hx-nx*20)+' '+(hy-ny*20)+'Z" fill="'+col+'" stroke="'+ed+'" stroke-width="6" stroke-linejoin="round"/></g>';
+}
+function decorate(mv,p,rs){
+  let h='';
+  if(mv&&mv.f>=0)h+=arrowSVG(mv.f,mv.t,p);else if(mv)h+=ring(mv.t,'#c29a3b');
+  (rs||[]).forEach(r=>{
+    if((r.c==='trap'||r.c==='trap_inc'||r.c==='threat')&&r.sq)r.sq.forEach(i=>{h+=ring(i,'#c0392b');});
+    if(r.c==='freed'&&r.sq)r.sq.forEach(i=>{h+=ring(i,'#2f9e57');});
+  });
+  cvcBd.ann(h);
+}
+function infoHTML(s,ph){
+  return '<div class="cvc-ph"><b>'+_('Fase','Phase')+'</b> <span class="chip">'+(PH[ph]?PH[ph]():'')+'</span><p>'+(phaseText(ph)||'')+'</p></div>'
+   +'<div class="cvc-cnt">'+_('In gioco','In play')+': '+_('Bianchi','Whites')+' '+pieceCount(s,0)+' · '+_('Neri','Blacks')+' '+pieceCount(s,1)+'<br>'+_('Catture','Captures')+': '+s.caps[0]+' – '+s.caps[1]+(RS[s.rid].place&&s.phase==='place'?'<br>'+_('Da piazzare','To place')+': '+(RS[s.rid].n-s.placed[0])+' – '+(RS[s.rid].n-s.placed[1]):'')+'</div>';
+}
+function bubbleHTML(rec){
+  if(!rec)return '';
+  const head='<div class="cvc-bh"><span class="cvc-bp p'+rec.p+'">'+nm(rec.p)+'</span> '+(rec.title?'<b>'+rec.title+'</b>':'<b>'+(rec.mv.f>=0?sq(rec.mv.f)+'–':'')+sq(rec.mv.t)+'</b>')+(rec.phase?' <span class="chip">'+PH[rec.phase]()+'</span>':'')+'</div>';
+  let body='';
+  if(rec.say)body+='<p>'+rec.say()+'</p>';
+  const rs=(rec.reasons||[]).filter(r=>!(rec.say&&r.c==='quiet'));
+  if(!rec.say||rs.length)body+='<ul>'+rs.map(r=>'<li>'+reasonText(r)+'</li>').join('')+'</ul>';
+  return head+body;
+}
+function showBubble(rec){
+  const bb=$('#cvcBubble');
+  if(!T.bub||!rec){bb.hidden=true;return;}
+  bb.innerHTML=bubbleHTML(rec);bb.hidden=false;bb.classList.remove('pop');void bb.offsetWidth;if(!calm)bb.classList.add('pop');
+}
+function logHTML(){
+  const L=$('#cvcLog');
+  L.innerHTML=T.recs.map((r,k)=>'<li'+(k===T.vi-1?' aria-current="step"':'')+'><span class="cvc-bp p'+r.p+'">'+(r.p===0?'B':'N')+'</span> '+(r.title?r.title:(r.mv.f>=0?sq(r.mv.f)+'–':'')+sq(r.mv.t))+' <span class="cvc-lr">'+(r.reasons&&r.reasons[0]?reasonText(r.reasons[0]).split(':')[0].split('(')[0]:'')+'</span></li>').join('');
+  const cur=L.querySelector('[aria-current]');if(cur)cur.scrollIntoView({block:'nearest'});
+}
+function viewAt(vi,pending){
+  T.vi=vi;const s=T.snaps[vi];
+  cvcBd.clearCls();cvcBd.sync(s.b,s.inc);cvcBd.rules(s.rid);
+  if(s.last&&s.last.k!=='r'){if(s.last.f>=0)cvcBd.cls(s.last.f,'last',1);cvcBd.cls(s.last.t,'last',1);}
+  const rec=pending?T.pending:T.recs[vi-1];
+  if(rec&&rec.mv)decorate(rec.mv,rec.p,rec.reasons);else cvcBd.ann('');
+  if(rec)showBubble(rec);else if(vi===0&&T.bub){const bb=$('#cvcBubble');bb.innerHTML=T.introHTML||'';bb.hidden=false;}else $('#cvcBubble').hidden=true;
+  $('#cvcInfo').innerHTML=infoHTML(s,(rec&&rec.phase)||phaseOf(s));
+  logHTML();
+  $('#cvcPrev').disabled=vi<=0;
+  $('#cvcStep').disabled=T.finished&&vi>=T.snaps.length-1;
+}
+/* mossa della demo: il computer; la fase di piazzamento è eseguita tutta insieme, con un riepilogo */
+function demoRec(s){
+  const lv=T.lv[s.turn],i=cpuChoose(s,lv,Math.random),mv=s.moves[i],ex=explain(s,mv);
+  return {p:s.turn,mv:{f:mv.f==null?-1:mv.f,t:mv.t,k:mv.k},mvo:mv,reasons:ex,phase:phaseOf(s)};
+}
+function lessonRec(s,k){
+  const L=T.lesson,step=L.s[k],a=step.m.split('-'),f=a[0]==='@'?null:idx(a[0]),t=idx(a[1]);
+  const mv=s.moves.find(x=>x.t===t&&(f==null?x.k==='p':x.f===f)),ex=explain(s,mv);
+  return {p:s.turn,mv:{f:f==null?-1:f,t,k:mv.k},mvo:mv,reasons:ex.filter(r=>r.c!=='quiet'),phase:phaseOf(s),say:()=>step.say[LANG==='en'?1:0]};
+}
+async function placementAll(){
+  const g=T.gen;let s=T.snaps[T.vi];const ns=cloneState(s,true);
+  const lv0=T.lv[0],lv1=T.lv[1];let n=0;
+  while(ns.phase==='place'){
+    const mv=ns.moves[cpuChoose(ns,ns.turn?lv1:lv0,Math.random)];applyMove(ns,mv,true);n++;
+    if(n%4===0){await wait(0);if(g!==T.gen)return null;}
+  }
+  return ns;
+}
+async function advance(){
+  if(T.busy)return;
+  const g=T.gen;
+  if(T.vi<T.snaps.length-1){viewAt(T.vi+1,false);if(T.vi>=T.snaps.length-1)checkEnd();return;}
+  if(T.finished)return;
+  const s=T.snaps[T.vi];
+  if(s.phase==='over'){endNotice();return;}
+  if(T.lesson&&T.vi>=T.lesson.s.length){lessonEnd();return;}
+  T.busy=true;
+  if(s.phase==='place'){
+    $('#cvcBubble').hidden=false;$('#cvcBubble').innerHTML='<div class="cvc-bh"><b>'+_('Piazzamento in corso…','Placement in progress…')+'</b></div>';
+    const ns=await placementAll();
+    if(!ns||g!==T.gen){T.busy=false;return;}
+    ns.last=null;
+    const rec={p:1,mv:null,title:_('Piazzamento completo','Placement complete'),phase:'place',reasons:[],
+      say:()=>_('Ogni parte ha piazzato 16 pedine, a turno. Il computer valuta ogni casa libera: preferisce pedine vicine tra loro, perché una pedina isolata si chiude più facilmente, e il contatto con il nemico per preparare i blocchi. Da qui ci si muove.','Each side has placed 16 counters in turn. The computer evaluates every free square: it prefers counters close together, because an isolated counter is shut in more easily, and contact with the enemy to prepare traps. From here on, counters move.')};
+    T.recs.push(rec);T.snaps.push(ns);T.busy=false;viewAt(T.snaps.length-1,false);cvcBd.ann('');return;
+  }
+  const rec=T.lesson?lessonRec(s,T.vi-(T.lessonBase||0)):demoRec(s);
+  T.pending=rec;cvcBd.clearCls();viewAt(T.vi,true);
+  await wait(calm?0:350);if(g!==T.gen){T.busy=false;return;}
+  const ns=cloneState(s,true);applyMove(ns,rec.mvo);
+  cvcBd.clearCls();cvcBd.ann('');
+  await cvcBd.animate(ns.fx,()=>g===T.gen,(k,fx)=>{if(k==='land'||k==='place')AU.move();else if(k==='capture')AU.capture(1);else if(k==='trap')AU.trap();});
+  if(g!==T.gen){T.busy=false;return;}
+  rec.mvo=null;T.recs.push(rec);T.snaps.push(ns);T.pending=null;T.busy=false;
+  viewAt(T.snaps.length-1,false);checkEnd();
+}
+function checkEnd(){
+  const s=T.snaps[T.snaps.length-1];
+  if(T.vi<T.snaps.length-1)return;
+  if(T.lesson&&T.vi>=T.lesson.s.length){lessonEnd();return;}
+  if(s.phase==='over')endNotice();
+}
+function overText(s){
+  if(s.winner==='draw')return {repeat:_('La posizione si è ripetuta tre volte: la partita è patta.','The position repeated three times: the game is drawn.'),limit:_('Nessun blocco per 60 mezze mosse, con pedine e catture pari: patta.','No trap for 60 half-moves, with counters and captures equal: drawn.'),cap:_('Raggiunto il limite di mosse della dimostrazione: patta.','The demonstration\'s move limit is reached: drawn.'),material:_('Una parte è rimasta con una pedina sola, con catture pari: patta.','One side is left with a single counter, with captures equal: drawn.'),nomove:_('Chi era di turno non poteva muovere, con catture pari: patta.','The player to move had no move, with captures equal: drawn.')}[s.over]||_('Patta.','Drawn.');
+  const w=nm(s.winner);
+  return w+' '+({dux:_('vincono: il dux avversario è immobilizzato.','win: the enemy dux is immobilised.'),limit:_('vincono: dopo 60 mezze mosse senza blocchi hanno più pedine in gioco.','win: after 60 half-moves without a trap they have more counters in play.'),material:_('vincono: l\'avversario è rimasto con una sola pedina.','win: the opponent is left with a single counter.'),nomove:_('vincono: l\'avversario non può muovere.','win: the opponent cannot move.')}[s.over]||_('vincono.','win.'));
+}
+function endNotice(){
+  T.finished=true;
+  const s=T.snaps[T.snaps.length-1],bb=$('#cvcBubble');bb.hidden=false;
+  bb.innerHTML='<div class="cvc-bh"><b>'+_('Fine della partita','End of the game')+'</b></div><p>'+overText(s)+'</p><p class="cvc-alt">'+_('Premi «Ricomincia» per vedere un\'altra partita.','Press “Restart” to watch another game.')+'</p>';
+  $('#cvcStep').disabled=T.vi>=T.snaps.length-1;
+}
+function lessonEnd(){
+  T.finished=true;
+  const L=T.lesson,i=LANG==='en'?1:0,bb=$('#cvcBubble');bb.hidden=false;
+  bb.innerHTML='<div class="cvc-bh"><b>'+_('Conclusione','Conclusion')+'</b></div><p>'+L.c[i]+'</p>';
+  cvcBd.ann('');$('#cvcStep').disabled=true;
+}
+function setupHTML(){
+  $('#cvcSetup').innerHTML='<label class="cvc-sel"><span>'+_('Insieme di regole','Rule set')+'</span><select id="cvcRule">'+RULE_IDS.map(r=>'<option value="'+r+'"'+(r===T.rid?' selected':'')+'>'+ruleName(r)+'</option>').join('')+'</select></label>';
+  $('#cvcRule').addEventListener('change',()=>{T.rid=$('#cvcRule').value;startDemo();});
+}
+function lessonListHTML(){
+  let h='<div class="cvc-les"><ul>';
+  LESSONS.forEach(l=>{h+='<li><button type="button" data-les="'+l.id+'"'+(T.lesson&&T.lesson.id===l.id?' aria-current="true"':'')+'>'+l.t[LANG==='en'?1:0]+' <small>'+ruleName(l.rules)+'</small></button></li>';});
+  $('#cvcSetup').innerHTML=h+'</ul></div>';
+}
+function startDemo(){
+  T.gen++;T.busy=false;T.finished=false;T.lesson=null;T.pending=null;
+  const rot=[[2,2],[3,2],[2,3]];T.lv=rot[T.game%3];T.game++;
+  const s=newState({rules:T.rid,maxPly:260});T.snaps=[s];T.recs=[];T.vi=0;
+  cvcBd.rules(T.rid);cvcBd.coords(cfg.coord);cvcBd.clearCls();cvcBd.ann('');cvcBd.sync(s.b,s.inc);
+  $('#cvcLog').innerHTML='';setupHTML();
+  const bb=$('#cvcBubble');bb.hidden=false;
+  bb.innerHTML='<div class="cvc-bh"><b>'+_('Partita dimostrativa','Demonstration game')+'</b> <span class="chip">'+ruleName(T.rid)+'</span></div><p>'+ruleDesc(T.rid)+'</p><p>'+_('Il computer gioca contro se stesso: i Bianchi al livello '+LVN(T.lv[0])+', i Neri al livello '+LVN(T.lv[1])+'. Premi «Mossa successiva» (o la freccia destra) per procedere: ogni mossa è commentata.','The computer plays itself: the Whites at '+LVN(T.lv[0])+' level, the Blacks at '+LVN(T.lv[1])+' level. Press “Next move” (or the right arrow) to proceed: every move is commented.')+'</p>';
+  T.introHTML=bb.innerHTML;
+  $('#cvcInfo').innerHTML=infoHTML(s,s.phase==='place'?'place':'open');
+  $('#cvcPrev').disabled=true;$('#cvcStep').disabled=false;
+}
+function startLesson(id){
+  const L=LESSONS.find(x=>x.id===id);if(!L)return;
+  T.gen++;T.busy=false;T.finished=false;T.lesson=L;T.rid=L.rules;T.lessonBase=0;T.pending=null;
+  const s=scState({pos:L.pos,rid:L.rules,inc:L.inc,turn:L.turn||0});T.snaps=[s];T.recs=[];T.vi=0;
+  cvcBd.rules(L.rules);cvcBd.coords(cfg.coord);cvcBd.clearCls();cvcBd.ann('');cvcBd.sync(s.b,s.inc);
+  const bb=$('#cvcBubble'),i=LANG==='en'?1:0;bb.hidden=false;
+  bb.innerHTML='<h3>'+L.t[i]+'</h3><p class="cvc-rs">'+ruleName(L.rules)+'</p><p>'+L.i[i]+'</p>';
+  T.introHTML=bb.innerHTML;lessonListHTML();$('#cvcLog').innerHTML='';
+  $('#cvcInfo').innerHTML=infoHTML(s,phaseOf(s));
+  $('#cvcPrev').disabled=true;$('#cvcStep').disabled=false;
+}
+function setTab(t){
+  T.tab=t;
+  $('#cvcTabDemo').setAttribute('aria-selected',t==='demo');$('#cvcTabLes').setAttribute('aria-selected',t==='les');
+  if(t==='demo')startDemo();else{T.lesson=null;startLesson(LESSONS[0].id);}
+}
+function openCvc(){T.opener=document.activeElement;T.open=true;$('#cvc').hidden=false;document.body.style.overflow='hidden';setTab(T.tab);$('#cvcBox').focus();}
+function closeCvc(){T.open=false;T.gen++;T.busy=false;$('#cvc').hidden=true;document.body.style.overflow='';if(T.opener&&T.opener.focus)T.opener.focus();}
+$('#cvcBtn').addEventListener('click',openCvc);
+$('#cvcClose').addEventListener('click',closeCvc);
+$('#cvc').addEventListener('click',e=>{if(e.target.id==='cvc')closeCvc();});
+$('#cvcTabDemo').addEventListener('click',()=>setTab('demo'));
+$('#cvcTabLes').addEventListener('click',()=>setTab('les'));
+$('#cvcRestart').addEventListener('click',()=>{if(T.tab==='demo')startDemo();else startLesson(T.lesson.id);});
+$('#cvcStep').addEventListener('click',()=>{advance();});
+$('#cvcPrev').addEventListener('click',()=>{if(T.busy)return;T.finished=false;if(T.vi>0)viewAt(T.vi-1,false);});
+$('#cvcBub').addEventListener('click',()=>{T.bub=!T.bub;$('#cvcBub').textContent=T.bub?_('Nascondi i fumetti','Hide the pop-ups'):_('Mostra i fumetti','Show the pop-ups');if(!T.bub)$('#cvcBubble').hidden=true;else if(T.pending)showBubble(T.pending);else if(T.vi>0)showBubble(T.recs[T.vi-1]);else $('#cvcBubble').hidden=false;});
+$('#cvcSetup').addEventListener('click',e=>{const b=e.target.closest('button[data-les]');if(b)startLesson(b.dataset.les);});
+document.addEventListener('keydown',e=>{
+  if($('#cvc').hidden)return;
+  if(e.key==='Escape')closeCvc();
+  else if(e.key==='ArrowRight'&&!/^(SELECT|INPUT|TEXTAREA)$/.test(document.activeElement.tagName)){e.preventDefault();if(!$('#cvcStep').disabled)advance();}
+  else if(e.key==='ArrowLeft'&&!/^(SELECT|INPUT|TEXTAREA)$/.test(document.activeElement.tagName)){e.preventDefault();if(!$('#cvcPrev').disabled)$('#cvcPrev').click();}
+  else if(e.key==='Tab'){
+    const f=[...$('#cvcBox').querySelectorAll('button:not([disabled]):not([hidden]),select,input')].filter(x=>x.offsetParent!==null);
+    if(!f.length)return;const a=f[0],z=f[f.length-1];
+    if(e.shiftKey&&(document.activeElement===a||document.activeElement===$('#cvcBox'))){e.preventDefault();z.focus();}
+    else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus();}
+  }
+});
+langHooks.push(()=>{
+  $('#cvcRestart').textContent=_('Ricomincia','Restart');$('#cvcPrev').textContent=_('Mossa precedente','Previous move');$('#cvcStep').textContent=_('Mossa successiva','Next move');
+  $('#cvcBub').textContent=T.bub?_('Nascondi i fumetti','Hide the pop-ups'):_('Mostra i fumetti','Show the pop-ups');
+  if(!T.open)return;
+  if(T.tab==='demo'&&T.vi===0&&!T.pending){startDemo();return;}
+  if(T.tab==='les'&&T.vi===0&&!T.pending){startLesson(T.lesson.id);return;}
+  if(T.tab==='demo')setupHTML();else lessonListHTML();
+  if(T.finished&&T.lesson)lessonEnd();else if(T.finished)endNotice();else if(T.vi>0)showBubble(T.recs[T.vi-1]);
+  const s=T.snaps[T.vi];if(s)$('#cvcInfo').innerHTML=infoHTML(s,phaseOf(s));
+  logHTML();
+});
+
+/* ===== Regole, strategia, note e fonti ===== */
+function rulesDocHTML(){
+  const li=(a,b)=>'<li>'+_(a,b)+'</li>';
+  const P=(a,b)=>'<p>'+_(a,b)+'</p>';
+  return '<h3>'+_('Che cosa si sa e che cosa no','What is known and what is not')+'</h3>'
+  +P('Nessun regolamento antico del ludus latrunculorum è arrivato fino a noi. Le regole sono ricostruite da citazioni (Varrone, Ovidio, Marziale, Seneca, il «Laus Pisonis», Isidoro, Macrobio) e dalle tavole trovate dagli archeologi. Le fonti non concordano su misura della tavola, numero di pedine, movimento e fine della partita. Le tre varianti di questo programma sono <b>interpretazioni mie</b> di queste ricostruzioni, non regole antiche.','No ancient rulebook of the ludus latrunculorum has survived. The rules are reconstructed from quotations (Varro, Ovid, Martial, Seneca, the “Laus Pisonis”, Isidore, Macrobius) and from boards found by archaeologists. The sources disagree on board size, number of counters, movement and how a game ended. The three variants in this program are <b>my own interpretations</b> of those reconstructions, not ancient rules.')
+  +'<h3>'+_('Regole comuni','Common rules')+'</h3><ul>'
+  +li('Tavola di 8×8 case; due parti, Bianchi (muovono per primi) e Neri. Pedine di vetro.','Board of 8×8 squares; two sides, Whites (who move first) and Blacks. Glass counters.')
+  +li('Si blocca o si cattura chiudendo una pedina nemica, con la propria mossa, tra due proprie pedine su lati opposti in orizzontale o in verticale. Non in diagonale.','A trap or capture is made by shutting an enemy counter, with one\'s own move, between two of one\'s own on opposite sides, horizontally or vertically. Not diagonally.')
+  +li('Entrare di propria iniziativa tra due nemici è sicuro.','Moving of one\'s own accord between two enemies is safe.')
+  +li('Seneca e Pisone: la partita finisce quando una parte resta con una sola pedina o chi è di turno non può muovere; vince chi ha catturato più pedine, a parità è patta. Nella variante Dux perde la parte rimasta con una sola pedina o senza mosse.','Seneca and Piso: the game ends when a side is left with a single counter or the player to move cannot move; the side with more captures wins, a tie is a draw. In the Dux variant the side left with a single counter or no moves loses.')
+  +li('Una posizione ripetuta tre volte è patta.','A position repeated three times is a draw.')
+  +li('Dopo 60 mezze mosse senza blocchi né catture la partita termina: vince chi ha più pedine in gioco non bloccate; a parità conta il numero di catture, altrimenti è patta.','After 60 half-moves without a trap or capture the game ends: the side with more untrapped counters on the board wins; if equal, captures decide, otherwise it is a draw.')
+  +'</ul><h3>'+ruleName('seneca')+'</h3><ul>'
+  +li('Piazzamento: 16 pedine per parte, a turno, su case libere (le fonti indicano da 16 a 24; Locus Ludi ne usa 20). Nessuna cattura durante il piazzamento.','Placement: 16 counters per side, in turn, on free squares (the sources give 16 to 24; Locus Ludi uses 20). No captures during placement.')
+  +li('Movimento: una casa in orizzontale o in verticale; salto di una o più pedine proprie su case libere, anche a catena. Non si torna subito sulla casa lasciata.','Movement: one square horizontally or vertically; leap over one or more own counters onto free squares, also in chains. A counter may not immediately return to the square it left.')
+  +li('Blocco: la pedina chiusa diventa «incitus», rovesciata, immobile, e non aiuta a catturare. Il bloccante la toglie all\'inizio del proprio turno successivo se i due flanchi sono ancora al loro posto e attivi; altrimenti torna libera. Se più pedine sono rimovibili, sceglie il giocatore.','Trap: the shut-in counter becomes “incitus”, turned over, immobile, and does not help capture. The trapper removes it at the start of his next turn if both flankers are still in place and active; otherwise it is freed. If several counters can be removed, the player chooses.')
+  +li('Gli angoli: una pedina d\'angolo è bloccata se un nemico occupa le sue due case vicine.','Corners: a corner counter is trapped if an enemy occupies both of its neighbouring squares.')
+  +'</ul><h3>'+ruleName('pisone')+'</h3>'+P('Come Seneca, ma la pedina chiusa viene tolta subito, senza stato di incitus: è la lettura più semplice del poema di Pisone.','As Seneca, but the shut-in counter is removed at once, without the incitus state: the simplest reading of Piso\'s poem.')
+  +'<h3>'+ruleName('dux')+'</h3><ul>'
+  +li('Nessun piazzamento: 15 soldati e un dux per parte, su due file. Il dux bianco è in d1, quello nero in e8.','No placement: 15 soldiers and one dux per side, on two rows. The white dux is on d1, the black dux on e8.')
+  +li('Tutte le pedine si muovono come la torre degli scacchi, senza saltare. La cattura è immediata.','All counters move like the chess rook, without jumping. Capture is immediate.')
+  +li('Il dux non si cattura: si vince immobilizzandolo, cioè quando ogni casa vicina è occupata da un nemico o è fuori dalla tavola, con almeno due nemici adiacenti. Con il proprio dux immobilizzato si perde.','The dux cannot be captured: you win by immobilising him, that is when every neighbouring square is held by an enemy or lies off the board, with at least two adjacent enemies. With your own dux immobilised you lose.')
+  +li('È una ricostruzione libera, ispirata a Bell e a Kowalski. Nelle prove di auto-gioco i Bianchi, che muovono per primi, sono avvantaggiati.','This is a free reconstruction, inspired by Bell and Kowalski. In self-play tests the Whites, who move first, have an advantage.')
+  +'</ul><h3>'+_('Strategia','Strategy')+'</h3>'
+  +P('Le fonti antiche non contengono consigli strategici e nessun testo di strategia di questo gioco è sopravvissuto. Quanto segue sono osservazioni mie, ricavate dalle regole e dalle partite del computer; non sono «strategie romane».','The ancient sources contain no strategic advice and no strategy text for this game has survived. What follows are my own observations, drawn from the rules and from computer games; they are not “Roman strategies”.')
+  +'<ul>'
+  +li('Nel piazzamento una pedina isolata è facile da chiudere: gruppi compatti, che si coprono a vicenda, sono più sicuri.','In placement an isolated counter is easy to shut in: compact groups that cover each other are safer.')
+  +li('Un blocco richiede due pedine sui lati opposti: prima di muovere controlla quali delle tue pedine hanno una casa vicina occupata dal nemico e l\'opposta raggiungibile da un nemico.','A trap needs two counters on opposite sides: before moving, check which of your counters have a neighbouring square held by the enemy and the opposite square reachable by an enemy.')
+  +li('Il salto permette di attaccare da lontano e di raggiungere la casa opposta in una sola mossa.','The leap lets you attack from a distance and reach the opposite square in one move.')
+  +li('Nella variante Seneca un blocco non basta: va protetto fino al turno dopo, e il nemico può liberare la pedina bloccando un flanco.','In the Seneca variant a trap is not enough: it must be protected until the next turn, and the enemy can free the counter by trapping a flanker.')
+  +li('Il bordo non conta come nemico: una pedina sul bordo si può chiudere solo lungo il bordo, quindi ha un asse in meno da difendere ma anche meno vie di fuga. Fanno eccezione gli angoli di Seneca e Pisone, dove bastano due nemici.','The edge does not count as an enemy: a counter on the edge can only be shut in along the edge, so it has one axis fewer to defend but also fewer escape routes. The exception is the corners in Seneca and Piso, where two enemies suffice.')
+  +li('Nella variante Dux tieni il dux lontano da bordi e angoli e circondato da proprie pedine; punta a portare molte pedine intorno al dux nemico.','In the Dux variant keep your dux away from edges and corners and surrounded by your own counters; aim to bring many counters around the enemy dux.')
+  +'</ul><h3>'+_('Come ragiona il computer','How the computer thinks')+'</h3>'
+  +P('Ricerca ad albero (negamax con potatura alfa-beta, approfondimento iterativo) con una valutazione scritta da me: pedine rimaste, pedine bloccate, minacce di blocco, vicinanza tra le proprie pedine, contatti con il nemico e, nella variante Dux, pressione sul dux. Livello Facile: una mossa avanti con rumore; Medio: tre; Difficile: cinque, con un limite di 1,5 secondi per mossa. Nel piazzamento la ricerca è più corta, perché non si cattura e la valutazione è strutturale.','Tree search (negamax with alpha-beta pruning, iterative deepening) with an evaluation I wrote: counters left, trapped counters, threats to trap, closeness of own counters, contacts with the enemy and, in the Dux variant, pressure on the dux. Easy: one move ahead with noise; Medium: three; Hard: five, with a 1.5-second limit per move. In placement the search is shorter, because nothing is captured and the evaluation is structural.')
+  +P('Limiti: la valutazione non è stata confrontata con giocatori esperti né con altri programmi. Le prove sono poche partite computer contro computer (campioni piccoli) e non dimostrano la forza reale del computer.','Limits: the evaluation has not been compared with strong players or other programs. The tests are a few computer-versus-computer games (small samples) and do not establish the computer\'s real strength.')
+  +'<h3>'+_('Verifiche eseguite','Checks carried out')+'</h3>'
+  +P('Il motore ha una serie di prove automatiche (piazzamento, passo, salto, blocco, rimozione, pedina liberata, angolo, ingresso tra due nemici, Pisone, dux). Le scene delle regole illustrate e le lezioni sono verificate dal motore: ogni mossa mostrata è legale e produce l\'effetto descritto.','The engine has a set of automatic tests (placement, step, leap, trap, removal, freed counter, corner, moving between two enemies, Piso, dux). The illustrated-rules scenes and the lessons are checked by the engine: every move shown is legal and produces the effect described.')
+  +'<h3>'+_('Fonti','Sources')+'</h3><ul>'
+  +'<li>Wikipedia, <a href="https://en.wikipedia.org/wiki/Ludus_latrunculorum" target="_blank" rel="noopener">Ludus latrunculorum</a>.</li>'
+  +'<li>Locus Ludi, <a href="https://locusludi.ch/wp-content/uploads/2022/08/LUDUS-LATRUNCULORUM_rules_GB.pdf" target="_blank" rel="noopener">Ludus latrunculorum – rules</a> ('+_('ricostruzione di Ulrich Schädler','reconstruction by Ulrich Schädler')+').</li>'
+  +'<li>Imperium Romanum, «Ludus latrunculorum – Roman game of rogues».</li>'
+  +'<li>'+_('Fonti antiche citate da queste opere: Varrone, <i>De lingua Latina</i> X 22; Ovidio, <i>Ars amatoria</i> III 358 e <i>Tristia</i> II 477-480; Marziale XIV 17; Seneca, <i>Epistulae</i> 117, 30; <i>Laus Pisonis</i>; Isidoro, <i>Etymologiae</i> XVIII 67; Macrobio. Le citazioni sono di seconda mano: non ho riletto i testi originali.','Ancient sources cited by those works: Varro, <i>De lingua Latina</i> X 22; Ovid, <i>Ars amatoria</i> III 358 and <i>Tristia</i> II 477-480; Martial XIV 17; Seneca, <i>Epistulae</i> 117, 30; <i>Laus Pisonis</i>; Isidore, <i>Etymologiae</i> XVIII 67; Macrobius. The references are second-hand: I have not re-read the original texts.')+'</li>'
+  +'<li>'+_('La musica della storia è un\'ipotesi: non esistono registrazioni né notazioni complete di musica romana. Usa gli strumenti attestati (tibia, lira, tympanum, cymbala, sistro, hydraulis) su un modo di tipo dorico inventato per l\'occasione.','The music in the story is a hypothesis: no recordings or complete notations of Roman music survive. It uses the attested instruments (tibia, lyre, tympanum, cymbala, sistrum, hydraulis) on a Dorian-type mode invented for the occasion.')+'</li></ul>';
+}
+
+langHooks.forEach(f=>{try{f();}catch(e){console.error("hook",e);}});
+startGame();
+})();
+</script>
+</body>
+</html>
