@@ -10,6 +10,8 @@
 
 Il progetto permette di giocare contro il computer oppure contro un altro giocatore, sperimentando tre differenti interpretazioni delle regole storiche. Include inoltre un percorso didattico, un regolamento illustrato e una presentazione dedicata alla storia del gioco.
 
+[Puoi giocarci qui](https://tagtthespellcaster.github.io/Ludus-Latrunculorum/)
+
 ## Caratteristiche
 
 - Tavola di gioco da 8 × 8 caselle.
